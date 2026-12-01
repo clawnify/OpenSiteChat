@@ -4,6 +4,8 @@
 
 [![Deploy to Clawnify](https://app.clawnify.com/deploy-button.svg)](https://app.clawnify.com/deploy?repo=clawnify/OpenSiteChat)
 
+Part of the [Clawnify v1 library](https://www.clawnify.com/v1/website-chat?utm_source=github&utm_medium=readme&utm_campaign=OpenSiteChat): working internal apps you add to your workspace and adapt to your business.
+
 An open-source app template provided by [Clawnify.com](https://clawnify.com).
 
 Most companies already have a character: the one on the van, the one in the
