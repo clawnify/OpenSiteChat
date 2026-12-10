@@ -5,7 +5,9 @@
 import { createRoute, orgId, z } from "@clawnify/app";
 import { get, query, run } from "../db.js";
 import { fail, now, ok, OkSchema, paginate, PaginationQuery, publicKey, uid, type App } from "../env.js";
-import { SHAPE_KEYS } from "../character.js";
+import { CUSTOM, SHAPE_KEYS } from "../character.js";
+import { MAX_FACE_BYTES, sanitizeFace } from "../svg.js";
+import { MAX_OFFSET } from "../widget.js";
 
 const MascotSchema = z
   .object({
@@ -17,6 +19,10 @@ const MascotSchema = z
     accent2: z.string().nullable(),
     character_shape: z.string(),
     character_eyes: z.boolean(),
+    character_svg: z.string(),
+    launcher_bg: z.string().nullable(),
+    offset_bottom: z.number(),
+    offset_side: z.number(),
     greeting: z.string(),
     tagline: z.string(),
     mode: z.enum(["ai", "human"]),
@@ -31,15 +37,23 @@ const MascotSchema = z
   })
   .openapi("Mascot");
 
-const WriteSchema = z.object({
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+export const WriteSchema = z.object({
   name: z.string().min(1).max(60),
   tagline: z.string().max(120).default(""),
   greeting: z.string().max(400).default(""),
   accent: z.string().max(32).default("#4f46e5"),
   accent2: z.string().max(32).nullish(),
   // "" is a real choice: no drawn character, keeping whatever the install had.
-  character_shape: z.enum(["", ...SHAPE_KEYS] as [string, ...string[]]).default(""),
+  character_shape: z.enum(["", ...SHAPE_KEYS, CUSTOM] as [string, ...string[]]).default(""),
   character_eyes: z.boolean().default(true),
+  // Cleaned again on every write (clean() below): this route is reachable by
+  // the org's agent and any API client, not only by the generator.
+  character_svg: z.string().max(MAX_FACE_BYTES * 2).default(""),
+  launcher_bg: z.string().regex(HEX, "A colour like #1d1d1b").nullish(),
+  offset_bottom: z.number().int().min(0).max(MAX_OFFSET).default(20),
+  offset_side: z.number().int().min(0).max(MAX_OFFSET).default(20),
   avatar_url: z.string().max(500).nullish(),
   mode: z.enum(["ai", "human"]).default("ai"),
   suggested: z.array(z.string().max(120)).max(6).default([]),
@@ -51,6 +65,19 @@ const WriteSchema = z.object({
   locale: z.string().max(12).default("en"),
 });
 
+export type MascotWrite = z.infer<typeof WriteSchema>;
+
+/**
+ * The one gate a generated character passes on its way into the database.
+ * A custom shape with nothing drawable left falls back to no character, so a
+ * bad drawing can never leave the launcher empty.
+ */
+export function clean(b: MascotWrite): MascotWrite {
+  const character_svg = b.character_svg ? sanitizeFace(b.character_svg) : "";
+  const character_shape = b.character_shape === CUSTOM && !character_svg ? "" : b.character_shape;
+  return { ...b, character_svg, character_shape };
+}
+
 interface Row {
   id: string;
   key: string;
@@ -60,6 +87,10 @@ interface Row {
   accent2: string | null;
   character_shape: string;
   character_eyes: number;
+  character_svg: string;
+  launcher_bg: string | null;
+  offset_bottom: number;
+  offset_side: number;
   greeting: string;
   tagline: string;
   mode: string;
@@ -74,6 +105,7 @@ interface Row {
 }
 
 const COLUMNS = `id, key, name, avatar_url, accent, accent2, character_shape, character_eyes,
+       character_svg, launcher_bg, offset_bottom, offset_side,
        greeting, tagline, mode, suggested, booking_url,
        handoff_message, allowed_origins, ai_instructions, daily_reply_cap, locale, created_at`;
 
@@ -129,19 +161,19 @@ export function registerMascots(app: App) {
   app.openapi(create, async (c) => {
     const org = orgId(c);
     if (!org) return c.json({ error: "No organisation on this request" }, 403);
-    const b = c.req.valid("json");
+    const b = clean(c.req.valid("json"));
     const id = uid();
     const at = now();
     await run(
       `INSERT INTO mascots (id, org_id, key, name, avatar_url, accent, accent2, character_shape,
-                            character_eyes, greeting, tagline, mode, suggested,
+                            character_eyes, character_svg, launcher_bg, offset_bottom, offset_side, greeting, tagline, mode, suggested,
                             booking_url, handoff_message, allowed_origins, ai_instructions, daily_reply_cap,
                             locale, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, org, publicKey(), b.name, b.avatar_url ?? null, b.accent, b.accent2 ?? null, b.character_shape,
-        b.character_eyes ? 1 : 0, b.greeting, b.tagline, b.mode,
-        JSON.stringify(b.suggested), b.booking_url ?? null, b.handoff_message,
+        b.character_eyes ? 1 : 0, b.character_svg, b.launcher_bg ?? null, b.offset_bottom, b.offset_side,
+        b.greeting, b.tagline, b.mode, JSON.stringify(b.suggested), b.booking_url ?? null, b.handoff_message,
         JSON.stringify(b.allowed_origins), b.ai_instructions, b.daily_reply_cap, b.locale, at, at,
       ],
     );
@@ -179,18 +211,19 @@ export function registerMascots(app: App) {
     const org = orgId(c);
     if (!org) return c.json({ error: "No organisation on this request" }, 403);
     const id = c.req.valid("param").id;
-    const b = c.req.valid("json");
+    const b = clean(c.req.valid("json"));
     // The key is deliberately not writable: rotating it silently breaks every
     // snippet already pasted into the customer's site.
     const changed = await run(
       `UPDATE mascots SET name = ?, avatar_url = ?, accent = ?, accent2 = ?, character_shape = ?,
-              character_eyes = ?, greeting = ?, tagline = ?, mode = ?,
+              character_eyes = ?, character_svg = ?, launcher_bg = ?, offset_bottom = ?, offset_side = ?, greeting = ?, tagline = ?, mode = ?,
               suggested = ?, booking_url = ?, handoff_message = ?, allowed_origins = ?, ai_instructions = ?,
               daily_reply_cap = ?, locale = ?, updated_at = ?
         WHERE id = ? AND org_id = ?`,
       [
         b.name, b.avatar_url ?? null, b.accent, b.accent2 ?? null, b.character_shape,
-        b.character_eyes ? 1 : 0, b.greeting, b.tagline, b.mode, JSON.stringify(b.suggested),
+        b.character_eyes ? 1 : 0, b.character_svg, b.launcher_bg ?? null, b.offset_bottom, b.offset_side,
+        b.greeting, b.tagline, b.mode, JSON.stringify(b.suggested),
         b.booking_url ?? null, b.handoff_message, JSON.stringify(b.allowed_origins), b.ai_instructions,
         b.daily_reply_cap, b.locale, now(), id, org,
       ],

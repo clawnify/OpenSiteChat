@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiLabel, widgetScript, type WidgetConfig } from "./widget.js";
+import { aiLabel, widgetConfig, widgetScript, type WidgetConfig, type WidgetSource } from "./widget.js";
 
 describe("aiLabel", () => {
   it("says it is an AI in the mascot's own language", () => {
@@ -38,9 +38,77 @@ describe("widgetScript", () => {
     charLaunch: "",
     charHead: "",
     aiLabel: "AI-assistent",
+    launchBg: "#4f46e5",
+    launchInk: "#ffffff",
+    offsetBottom: 20,
+    offsetSide: 20,
   };
 
   it("hands the label to the script", () => {
     expect(widgetScript(config)).toContain('"aiLabel":"AI-assistent"');
+  });
+
+  it("survives a dollar sign in any setting", () => {
+    // String.replace reads $' in a replacement string as "the rest of the
+    // input", which used to splice the script into itself.
+    const out = widgetScript({ ...config, greeting: "Plans from $'5 a month $&" });
+    expect(out).toContain(`"greeting":"Plans from $'5 a month $&"`);
+    expect(out.match(/var CFG = /g)).toHaveLength(1);
+    expect(() => new Function(out)).not.toThrow();
+  });
+});
+
+describe("widgetConfig", () => {
+  const source: WidgetSource = {
+    id: "m",
+    key: "k",
+    name: "Mo",
+    accent: "#4f46e5",
+    accent2: null,
+    avatar_url: null,
+    character_shape: "circle",
+    character_eyes: true,
+    character_svg: "",
+    launcher_bg: null,
+    offset_bottom: 20,
+    offset_side: 20,
+    greeting: "",
+    tagline: "",
+    suggested: "[]",
+    mode: "ai",
+    locale: "en",
+  };
+
+  it("puts a drawn character on white, and a plain launcher on the brand colour", () => {
+    expect(widgetConfig(source, "https://x.test").launchBg).toBe("#ffffff");
+    expect(widgetConfig({ ...source, character_shape: "" }, "https://x.test").launchBg).toBe("#4f46e5");
+  });
+
+  it("uses the launcher colour the owner chose, with ink that reads on it", () => {
+    const c = widgetConfig({ ...source, launcher_bg: "#FAB939" }, "https://x.test");
+    expect(c.launchBg).toBe("#FAB939");
+    expect(c.launchInk).toBe("#1d1d1b");
+  });
+
+  it("keeps the launcher on screen whatever offsets were stored", () => {
+    const c = widgetConfig({ ...source, offset_bottom: 96, offset_side: -5 }, "https://x.test");
+    expect(c.offsetBottom).toBe(96);
+    expect(c.offsetSide).toBe(0);
+    expect(widgetConfig({ ...source, offset_bottom: 99999 }, "https://x.test").offsetBottom).toBe(600);
+  });
+
+  it("draws a generated character, and falls back when there is none", () => {
+    const svg = '<g class="om-body"><circle cx="50" cy="50" r="40" fill="#123456"/></g>';
+    const c = widgetConfig({ ...source, character_shape: "custom", character_svg: svg }, "https://x.test");
+    expect(c.charLaunch).toContain('r="40"');
+    expect(c.charLaunch).toContain('class="om-ch"');
+    const none = widgetConfig({ ...source, character_shape: "custom", character_svg: "" }, "https://x.test");
+    expect(none.charLaunch).toBe("");
+    expect(none.launchBg).toBe("#4f46e5");
+  });
+
+  it("reads a draft's starter questions as a list", () => {
+    expect(widgetConfig({ ...source, suggested: ["Prices?"] }, "https://x.test").suggested).toEqual(["Prices?"]);
+    expect(widgetConfig({ ...source, suggested: [] }, "https://x.test").suggested).toHaveLength(3);
   });
 });

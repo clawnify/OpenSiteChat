@@ -19,8 +19,8 @@
 
 import { get, query, run } from "../db.js";
 import { now, parseList, uid, type App } from "../env.js";
-import { answer, buildContext, defaultSuggestions, type Turn } from "../ai.js";
-import { handoffLine, mascotByKey, sourcesFor, type ConversationRow, type MascotRow } from "../mascot.js";
+import { answer, buildContext, type Turn } from "../ai.js";
+import { handoffLine, mascotByKey, sourcesFor, widgetSource, type ConversationRow, type MascotRow } from "../mascot.js";
 import {
   corsHeaders,
   dayStart,
@@ -31,8 +31,7 @@ import {
   minuteAgo,
   originAllowed,
 } from "../perimeter.js";
-import { aiLabel, widgetScript } from "../widget.js";
-import { characterSvg, contrastOn, hasCharacter } from "../character.js";
+import { widgetConfig, widgetScript } from "../widget.js";
 
 /** The loader is read on every page view of the customer's site and changes
  *  only when the owner edits the mascot, so it is worth caching at the edge. */
@@ -58,32 +57,8 @@ export function registerPublic(app: App) {
     if (!m) return c.text("// unknown mascot", 404, { "Content-Type": "application/javascript" });
 
     const origin = new URL(c.req.url).origin;
-    // Rendered here, at the two sizes the widget actually draws, so the script
-    // ships one silhouette rather than the whole set.
-    const spec = {
-      shape: m.character_shape,
-      fg: m.accent,
-      fg2: m.accent2,
-      eye: contrastOn(m.accent),
-      eyes: m.character_eyes === 1,
-    };
-    const drawn = hasCharacter(spec);
     return c.body(
-      widgetScript({
-        origin,
-        key: m.key,
-        name: m.name,
-        accent: m.accent,
-        avatarUrl: m.avatar_url,
-        greeting: m.greeting || `Hi, I'm ${m.name}. Ask me anything.`,
-        tagline: m.tagline,
-        suggested: defaultSuggestions(m.suggested),
-        mascotId: m.id,
-        ink: contrastOn(m.accent),
-        charLaunch: drawn ? characterSvg(spec, 38, "l") : "",
-        charHead: drawn ? characterSvg(spec, 26, "h") : "",
-        aiLabel: aiLabel(m.mode, m.locale),
-      }),
+      widgetScript(widgetConfig(widgetSource(m), origin)),
       200,
       { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": SCRIPT_CACHE },
     );
