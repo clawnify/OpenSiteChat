@@ -1,7 +1,7 @@
 // Who the mascot is, where it may live, and what it is allowed to spend.
 
-import { useEffect, useState } from "react";
-import type { Mascot, MascotWrite } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { api, type Mascot, type MascotWrite } from "./api";
 import { Card, Confirm, Field, inputClass, primaryClass, quietClass } from "./ui";
 
 const LOCALES = ["en", "nl", "de", "fr", "es", "it"];
@@ -30,7 +30,45 @@ function eyeColour(fg: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#1d1d1b" : "#ffffff";
 }
 
-function Preview({ shape, fg, fg2, eyes, size }: { shape: string; fg: string; fg2: string | null; eyes: boolean; size: number }) {
+/** The handle the widget script registers when it runs as the preview. */
+interface PreviewHandle {
+  update: (config: Record<string, unknown>) => void;
+  destroy: () => void;
+}
+
+export function previewWidget(key: string): PreviewHandle | undefined {
+  const registry = (window as unknown as { __openMascot?: Record<string, PreviewHandle | true> }).__openMascot;
+  const handle = registry?.[key];
+  return handle && handle !== true ? handle : undefined;
+}
+
+const CUSTOM = "custom";
+const MAX_OFFSET = 600;
+/** A logo is sent inline with the request; past this it is not worth the wait. */
+const MAX_LOGO_BYTES = 1_500_000;
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
+
+function Preview({
+  shape,
+  fg,
+  fg2,
+  eyes,
+  size,
+  svg,
+}: {
+  shape: string;
+  fg: string;
+  fg2: string | null;
+  eyes: boolean;
+  size: number;
+  svg?: string;
+}) {
+  if (shape === CUSTOM) {
+    if (!svg) return <span className="text-sm text-muted">No drawing yet</span>;
+    // The server cleaned this to plain shapes before it reached the form.
+    const html = svg.split("__U__").join(`pv-${size}`);
+    return <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
   const s = SHAPES.find((x) => x.key === shape);
   if (!s) return <span className="text-sm text-muted">No character</span>;
   const id = `pv-${shape}-${size}`;
@@ -88,6 +126,40 @@ export function Settings({
   const set = <K extends keyof MascotWrite>(k: K, v: MascotWrite[K]) => setForm((f) => ({ ...f, [k]: v }));
   const snippet = `<script src="${origin}/w/${mascot.key}.js" async></script>`;
   const origins = lines(originsText, 20);
+
+  // The open preview follows every edit, before anything is saved. The server
+  // builds the configuration, so the preview is the real widget with these
+  // settings rather than a guess at it. Debounced: a colour picker fires on
+  // every pixel the pointer crosses.
+  const draft: MascotWrite = { ...form, suggested: lines(suggestedText, 6), allowed_origins: origins };
+  const draftKey = JSON.stringify(draft);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api
+        .previewWidget(mascot.id, JSON.parse(draftKey) as MascotWrite)
+        .then((config) => previewWidget(mascot.key)?.update(config))
+        .catch(() => {
+          // A half-typed value the server refuses (a colour, a number) leaves
+          // the preview on the last good state, which is what it should show.
+        });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [draftKey, mascot.id, mascot.key]);
+
+  // Unsaved edits are dropped on leaving this screen, so the preview goes back
+  // to what is actually saved.
+  const saved = useRef(mascot);
+  saved.current = mascot;
+  useEffect(
+    () => () => {
+      const m = saved.current;
+      void api
+        .previewWidget(m.id, strip(m))
+        .then((config) => previewWidget(m.key)?.update(config))
+        .catch(() => {});
+    },
+    [],
+  );
 
   async function save() {
     setSaving(true);
@@ -153,6 +225,11 @@ export function Settings({
               value={form.avatar_url ?? ""}
               onChange={(e) => set("avatar_url", e.target.value || null)}
             />
+            {form.avatar_url && form.character_shape !== "" && (
+              <p className="mt-2 text-sm text-muted">
+                The face below is shown in its place. To use this picture on the button, choose None under Its face.
+              </p>
+            )}
           </Field>
           <Field label="Starter questions" hint="One per line. Shown as buttons before the visitor types.">
             <textarea
@@ -187,6 +264,21 @@ export function Settings({
                 <Preview shape={sh.key} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={40} />
               </button>
             ))}
+            {form.character_svg && (
+              <button
+                type="button"
+                aria-pressed={form.character_shape === CUSTOM}
+                aria-label="Your drawn character"
+                onClick={() => set("character_shape", CUSTOM)}
+                className={`rounded-lg p-2 ${
+                  form.character_shape === CUSTOM
+                    ? "bg-sunken shadow-[inset_0_0_0_2px_var(--ring)]"
+                    : "shadow-[inset_0_0_0_1px_var(--border)] hover:bg-sunken"
+                }`}
+              >
+                <Preview shape={CUSTOM} svg={form.character_svg} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={40} />
+              </button>
+            )}
             <button
               type="button"
               aria-pressed={form.character_shape === ""}
@@ -201,9 +293,17 @@ export function Settings({
             </button>
           </div>
 
+          <DrawFace
+            accent={form.accent}
+            accent2={form.accent2}
+            eyes={form.character_eyes}
+            onDrawn={(svg) => setForm((f) => ({ ...f, character_svg: svg, character_shape: CUSTOM }))}
+          />
+
           {form.character_shape !== "" && (
             <>
               <div className="grid grid-cols-2 gap-4">
+                {form.character_shape !== CUSTOM && (
                 <Field label="Second face" hint="Paints the left half, so a flat mark reads as an object. Leave empty for one colour.">
                   <div className="flex items-center gap-2">
                     <input
@@ -220,6 +320,7 @@ export function Settings({
                     )}
                   </div>
                 </Field>
+                )}
                 <Field label="Eyes" hint="They are what show whether it is thinking or waiting on you.">
                   <label className="flex items-center gap-2 text-sm">
                     <input
@@ -233,11 +334,11 @@ export function Settings({
               </div>
               <div className="flex items-end gap-5 rounded-lg bg-sunken p-4">
                 <div className="text-center">
-                  <Preview shape={form.character_shape} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={56} />
+                  <Preview shape={form.character_shape} svg={form.character_svg} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={56} />
                   <span className="mt-1 block text-xs text-faint">launcher</span>
                 </div>
                 <div className="text-center">
-                  <Preview shape={form.character_shape} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={34} />
+                  <Preview shape={form.character_shape} svg={form.character_svg} fg={form.accent} fg2={form.accent2} eyes={form.character_eyes} size={34} />
                   <span className="mt-1 block text-xs text-faint">header</span>
                 </div>
                 <p className="flex-1 text-sm text-muted">
@@ -247,6 +348,51 @@ export function Settings({
               </div>
             </>
           )}
+        </div>
+      </Card>
+
+      <Card title="On the page" hint="Where the button sits on your site, and what colour it is. The preview in the corner follows as you change it.">
+        <div className="grid gap-4">
+          <Field label="Button colour" hint="Automatic uses your brand colour, or white behind a drawn face so the face stays visible.">
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                className="h-9 w-16 rounded-md bg-surface shadow-[inset_0_0_0_1px_var(--border)]"
+                value={form.launcher_bg ?? (form.character_shape !== "" ? "#ffffff" : form.accent)}
+                onChange={(e) => set("launcher_bg", e.target.value)}
+                aria-label="Button colour"
+              />
+              {form.launcher_bg ? (
+                <button type="button" className={quietClass} onClick={() => set("launcher_bg", null)}>
+                  Back to automatic
+                </button>
+              ) : (
+                <span className="text-sm text-muted">Automatic</span>
+              )}
+            </div>
+          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="From the bottom" hint="In pixels. Raise it above a cookie bar or another floating button.">
+              <input
+                type="number"
+                min={0}
+                max={MAX_OFFSET}
+                className={`${inputClass} tnum`}
+                value={form.offset_bottom}
+                onChange={(e) => set("offset_bottom", clampOffset(e.target.value))}
+              />
+            </Field>
+            <Field label="From the right" hint="In pixels.">
+              <input
+                type="number"
+                min={0}
+                max={MAX_OFFSET}
+                className={`${inputClass} tnum`}
+                value={form.offset_side}
+                onChange={(e) => set("offset_side", clampOffset(e.target.value))}
+              />
+            </Field>
+          </div>
         </div>
       </Card>
 
@@ -339,6 +485,120 @@ export function Settings({
           onCancel={() => setConfirming(false)}
         />
       )}
+    </div>
+  );
+}
+
+function clampOffset(raw: string): number {
+  return Math.min(MAX_OFFSET, Math.max(0, Math.round(Number(raw) || 0)));
+}
+
+/**
+ * Draw a face from a description, a logo, or both. The result lands in the
+ * form as the selected face and is saved with everything else, so drawing again
+ * until it looks right costs nothing but the model call.
+ */
+function DrawFace({
+  accent,
+  accent2,
+  eyes,
+  onDrawn,
+}: {
+  accent: string;
+  accent2: string | null;
+  eyes: boolean;
+  onDrawn: (svg: string) => void;
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [logo, setLogo] = useState<{ type: string; data: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function pick(file: File | undefined) {
+    setError("");
+    if (!file) return;
+    if (!LOGO_TYPES.includes(file.type)) {
+      setError("Use a PNG, JPEG, WebP, GIF or SVG file.");
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setError("That file is over 1.5 MB. A smaller copy of the logo works just as well.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      setLogo({ type: file.type, data: url.slice(url.indexOf(",") + 1), name: file.name });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function draw() {
+    setBusy(true);
+    setError("");
+    try {
+      const { svg } = await api.drawFace({
+        prompt,
+        logo: logo ? { type: logo.type, data: logo.data } : null,
+        accent,
+        accent2,
+        eyes,
+      });
+      onDrawn(svg);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-3 rounded-lg p-4 shadow-[inset_0_0_0_1px_var(--border)]">
+      <Field label="Or draw your own" hint="Describe it, add your logo for its shape and colours, or both. It is drawn as a simple mark so it stays clear at button size.">
+        <textarea
+          className={inputClass}
+          rows={2}
+          placeholder="A friendly orange fox head, round ears"
+          value={prompt}
+          maxLength={600}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          ref={fileRef}
+          type="file"
+          accept={LOGO_TYPES.join(",")}
+          className="sr-only"
+          aria-label="Logo to draw from"
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <button type="button" className={quietClass} onClick={() => fileRef.current?.click()}>
+          {logo ? "Change logo" : "Add logo"}
+        </button>
+        {logo && (
+          <>
+            <img src={`data:${logo.type};base64,${logo.data}`} alt="" className="h-9 w-9 rounded-md object-contain" />
+            <span className="min-w-0 truncate text-sm text-muted">{logo.name}</span>
+            <button type="button" className={quietClass} onClick={() => setLogo(null)}>
+              Remove
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className={`${primaryClass} ml-auto`}
+          onClick={() => void draw()}
+          disabled={busy || (!prompt.trim() && !logo)}
+        >
+          {busy ? "Drawing…" : "Draw it"}
+        </button>
+      </div>
+      {error && <p className="rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
     </div>
   );
 }

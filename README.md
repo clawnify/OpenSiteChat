@@ -50,7 +50,9 @@ Two modes, one setting:
 - **Who was asking.** Names and emails land on the conversation, so a good
   question becomes a lead rather than a log line.
 - **Your character, not ours.** Name, picture, colour, opening line, starter
-  questions and house rules.
+  questions and house rules. Pick a drawn face, or describe one and add your
+  logo to have it drawn for you. Set the button's colour and where it sits on
+  the page, and watch the preview change as you edit.
 - **Limits that hold.** A copied snippet is useless on a site you did not allow,
   one address cannot flood it, and a per-day ceiling means the worst case is a
   quiet mascot rather than a surprise bill.

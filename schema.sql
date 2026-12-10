@@ -35,7 +35,20 @@ CREATE TABLE IF NOT EXISTS mascots (
   -- Eyes are what carry state. A logo-derived character may not want a face, in
   -- which case body motion carries it alone.
   character_eyes   INTEGER NOT NULL DEFAULT 1,
-  greeting         TEXT NOT NULL DEFAULT '',
+  -- A generated character, used when character_shape is 'custom'. SVG markup
+  -- for a 100x100 canvas, already cleaned to an allowlist of shapes and
+  -- attributes by svg.ts: it is painted on customers' websites, so nothing
+  -- reaches this column without passing through that cleaner.
+  character_svg    TEXT NOT NULL DEFAULT '',
+  -- The launcher button's background. Null means automatic: the brand colour,
+  -- or white behind a drawn character so the character stays visible.
+  launcher_bg      TEXT,
+  -- Where the launcher sits, in CSS pixels from the bottom and right edges of
+  -- the visitor's window. A site with its own floating button or a cookie bar
+  -- needs to move it.
+  offset_bottom    INTEGER NOT NULL DEFAULT 20,
+  offset_side      INTEGER NOT NULL DEFAULT 20,
+  greeting        TEXT NOT NULL DEFAULT '',
   tagline          TEXT NOT NULL DEFAULT '',
   -- 'ai'    = the model answers first, a person can take any conversation over
   -- 'human' = the model is never called; every message waits for a person

@@ -6,7 +6,7 @@ import { api, type Mascot, type MascotWrite, type Overview } from "./api";
 import { Card, Empty, Field, inputClass, primaryClass, Pill } from "./ui";
 import { Inbox } from "./inbox";
 import { Knowledge } from "./knowledge";
-import { Settings } from "./settings";
+import { previewWidget, Settings } from "./settings";
 
 type View = "overview" | "inbox" | "knowledge" | "settings";
 
@@ -75,6 +75,10 @@ export function App() {
         active={view}
         onNavigate={(item) => go(item.id as View)}
       />
+
+      {/* One instance across Overview and Settings, so moving between them keeps
+          the conversation the owner is rehearsing. */}
+      {mascot && (view === "overview" || view === "settings") && <TryIt key={mascot.key} mascotKey={mascot.key} open={view === "overview"} />}
 
       <main className="min-w-0 flex-1 p-6 md:p-8">
         <div className="flex flex-wrap items-start gap-4">
@@ -151,19 +155,19 @@ const SUBTITLE: Record<View, string> = {
 };
 
 /**
- * The real widget, loaded on the Overview so the owner can hear what a visitor
- * would hear.
+ * The real widget, loaded on the Overview and Settings so the owner can hear
+ * what a visitor would hear, and see each setting change as they make it.
  *
  * It loads the same script a customer's site loads, marked data-preview, which
  * points it at the stateless route. Rendering a lookalike in React instead would
  * drift from the thing it claims to preview within a release or two, and the
  * first person to notice would be a customer.
  */
-function TryIt({ mascotKey }: { mascotKey: string }) {
-  const mounted = useRef(false);
+function TryIt({ mascotKey, open }: { mascotKey: string; open: boolean }) {
+  // Read once, at load. The Overview opens it, because the owner went there to
+  // try it; Settings starts with it closed, because open it covers the form.
+  const openAtLoad = useRef(open);
   useEffect(() => {
-    if (mounted.current) return;
-    mounted.current = true;
     const s = document.createElement("script");
     // The widget is cached at the edge for two minutes, which is right for a
     // script fetched on every page view of a customer's site and wrong here:
@@ -171,8 +175,12 @@ function TryIt({ mascotKey }: { mascotKey: string }) {
     // changes a setting and comes back must not be shown the previous one.
     s.src = `/w/${mascotKey}.js?t=${Date.now()}`;
     s.async = true;
-    s.setAttribute("data-preview", "");
+    s.setAttribute("data-preview", openAtLoad.current ? "open" : "");
     document.body.appendChild(s);
+    return () => {
+      s.remove();
+      previewWidget(mascotKey)?.destroy();
+    };
   }, [mascotKey]);
   return null;
 }
@@ -189,7 +197,6 @@ function OverviewScreen({
   const ready = mascot.allowed_origins.length > 0;
   return (
     <div className="grid gap-5">
-      <TryIt mascotKey={mascot.key} />
       <Card
         title={mascot.name}
         hint={mascot.mode === "ai" ? "Answers on its own, and you can take any conversation over." : "Takes messages. Every reply is yours."}
@@ -265,6 +272,10 @@ function FirstMascot({ onCreated, onError }: { onCreated: (m: Mascot) => void; o
         // installs that predate this and already have an avatar, not for new ones.
         character_shape: "circle",
         character_eyes: true,
+        character_svg: "",
+        launcher_bg: null,
+        offset_bottom: 20,
+        offset_side: 20,
         avatar_url: null,
         mode: "ai",
         suggested: [],

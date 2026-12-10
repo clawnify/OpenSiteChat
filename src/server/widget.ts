@@ -9,6 +9,9 @@
 // colour values instead of design tokens and is listed in .design-lint-ignore.
 // The app's own screens follow the design system; this is their website.
 
+import { defaultSuggestions } from "./ai.js";
+import { characterSvg, contrastOn, hasCharacter } from "./character.js";
+
 export interface WidgetConfig {
   origin: string;
   key: string;
@@ -30,6 +33,84 @@ export interface WidgetConfig {
   /** Marks every message the assistant writes as AI, or "" when no AI ever
    *  answers. From aiLabel, never configured. */
   aiLabel: string;
+  /** The launcher button's background, and what reads on it. Derived from
+   *  launcher_bg when set, otherwise automatic. */
+  launchBg: string;
+  launchInk: string;
+  /** CSS pixels from the bottom and right edges of the window. */
+  offsetBottom: number;
+  offsetSide: number;
+}
+
+/** A mascot as the widget needs it, whether saved or a draft being edited. */
+export interface WidgetSource {
+  id: string;
+  key: string;
+  name: string;
+  accent: string;
+  accent2: string | null;
+  avatar_url: string | null;
+  character_shape: string;
+  character_eyes: boolean;
+  character_svg: string;
+  launcher_bg: string | null;
+  offset_bottom: number;
+  offset_side: number;
+  greeting: string;
+  tagline: string;
+  /** Raw JSON as stored, or the list a draft carries. */
+  suggested: string | string[];
+  mode: string;
+  locale: string;
+}
+
+/** Keeps a launcher on screen whatever was stored. */
+export const MAX_OFFSET = 600;
+
+function offset(n: number): number {
+  return Math.min(MAX_OFFSET, Math.max(0, Math.round(Number(n) || 0)));
+}
+
+/**
+ * The one place a mascot becomes widget configuration. The loader and the
+ * live preview both call it, so what the owner sees while editing is exactly
+ * what a visitor gets once it is saved.
+ */
+export function widgetConfig(m: WidgetSource, origin: string): WidgetConfig {
+  // Rendered here, at the two sizes the widget actually draws, so the script
+  // ships one silhouette rather than the whole set.
+  const spec = {
+    shape: m.character_shape,
+    fg: m.accent,
+    fg2: m.accent2,
+    eye: contrastOn(m.accent),
+    eyes: m.character_eyes,
+    svg: m.character_svg,
+  };
+  const drawn = hasCharacter(spec);
+  // A character carries the brand colour itself, so the automatic launcher
+  // behind it is white: an accent-coloured character on an accent-coloured
+  // button is invisible on every install that took the default.
+  const launchBg = m.launcher_bg || (drawn ? "#ffffff" : m.accent);
+  return {
+    origin,
+    key: m.key,
+    name: m.name,
+    accent: m.accent,
+    avatarUrl: m.avatar_url,
+    greeting: m.greeting || `Hi, I'm ${m.name}. Ask me anything.`,
+    tagline: m.tagline,
+    suggested: defaultSuggestions(Array.isArray(m.suggested) ? JSON.stringify(m.suggested) : m.suggested),
+    mascotId: m.id,
+    ink: contrastOn(m.accent),
+    charLaunch: drawn ? characterSvg(spec, 38, "l") : "",
+    charHead: drawn ? characterSvg(spec, 26, "h") : "",
+    aiLabel: aiLabel(m.mode, m.locale),
+    launchBg,
+    launchInk: contrastOn(launchBg),
+    offsetBottom: offset(m.offset_bottom),
+    offsetSide: offset(m.offset_side),
+  };
 }
 
 // EU AI Act Art. 50(1): a person chatting with an AI must be told so, clearly,
@@ -59,11 +140,18 @@ export function aiLabel(mode: string, locale: string): string {
 /** Injected as JSON rather than interpolated field by field: one escape
  *  boundary to get right instead of eight. */
 export function widgetScript(config: WidgetConfig): string {
-  return SCRIPT.replace("__CONFIG__", JSON.stringify(config));
+  // A function, not a string: String.replace reads $& and $' in a replacement
+  // string as patterns, so a "$" in a greeting or an image URL would splice
+  // the script into itself and the widget would never load.
+  return SCRIPT.replace("__CONFIG__", () => JSON.stringify(config));
 }
 
 const SCRIPT = String.raw`(function () {
   var CFG = __CONFIG__;
+  var SELF = document.currentScript;
+  // The dashboard removes a preview's script tag when the owner leaves the
+  // screens it belongs to. One that arrives after that must not mount.
+  if (SELF && SELF.hasAttribute("data-preview") && !SELF.isConnected) return;
   if (window.__openMascot && window.__openMascot[CFG.key]) return;
   window.__openMascot = window.__openMascot || {};
   window.__openMascot[CFG.key] = true;
@@ -73,7 +161,6 @@ const SCRIPT = String.raw`(function () {
   // the real widget, not a mock of it, so what the owner hears is what a
   // visitor hears. Marking a script tag proves nothing on its own — the route
   // refuses anyone without an org identity — so this flag is a mode, not a key.
-  var SELF = document.currentScript;
   var PREVIEW = !!(SELF && SELF.hasAttribute("data-preview"));
 
   var STORE = "openmascot:" + CFG.key;
@@ -100,12 +187,12 @@ const SCRIPT = String.raw`(function () {
   style.textContent = [
     ":host{all:initial}",
     "*{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
-    ".wrap{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:12px}",
-    ".launch{width:56px;height:56px;border-radius:9999px;border:0;cursor:pointer;background:var(--accent);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden}",
+    ".wrap{position:fixed;right:var(--side);bottom:var(--bottom);z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:12px}",
+    ".launch{width:56px;height:56px;border-radius:9999px;border:0;cursor:pointer;background:var(--launch-bg);color:var(--launch-ink);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden}",
     ".launch:focus-visible{outline:3px solid var(--accent);outline-offset:3px}",
     ".launch img{width:100%;height:100%;object-fit:cover}",
     ".launch svg{width:26px;height:26px}",
-    ".panel{width:360px;max-width:calc(100vw - 32px);height:520px;max-height:calc(100vh - 120px);background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden}",
+    ".panel{width:360px;max-width:calc(100vw - 32px);height:520px;max-height:calc(100vh - var(--bottom) - 100px);background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden}",
     ".panel.on{display:flex}",
     ".head{background:var(--accent);color:var(--ink);padding:14px 16px;display:flex;align-items:center;gap:10px}",
     ".head .av{width:34px;height:34px;border-radius:9999px;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}",
@@ -163,10 +250,9 @@ const SCRIPT = String.raw`(function () {
     // costs nothing to render.
     ".st-block .om-body,.st-block .om-eyes{animation:none}",
     ".st-block .om-eye{transform-box:fill-box;transform-origin:50% 50%;transform:scaleY(.26)}",
-    // A character carries the brand colour itself, so the surfaces behind it go
-    // neutral. Painting an accent-coloured character onto an accent-coloured
-    // launcher would make it invisible on every install that took the default.
-    ".launch.om-has{background:#fff}",
+    // A character carries the brand colour itself, so the header disc behind
+    // it goes near-white. The launcher's own background is configured, with
+    // the same rule as its automatic value (widgetConfig).
     ".head .av.om-has{background:rgba(255,255,255,.92)}",
     "@media (prefers-reduced-motion:reduce){.om-body,.om-eyes{animation:none !important}}",
     ".sent{font-size:12px;color:#71717a;text-align:center;padding:2px 4px 0}",
@@ -181,23 +267,17 @@ const SCRIPT = String.raw`(function () {
 
   var wrap = document.createElement("div");
   wrap.className = "wrap";
-  wrap.style.setProperty("--accent", CFG.accent || "#4f46e5");
-  wrap.style.setProperty("--ink", CFG.ink || "#ffffff");
-  var avatar = CFG.avatarUrl ? '<img src="' + esc(CFG.avatarUrl) + '" alt="">' : "";
-  // Must stay above the two marks below: a var read before its assignment is
-  // undefined, and the launcher would print the word.
+  // Must stay above paint(): a var read before its assignment is undefined,
+  // and the launcher would print the word.
   var bubbleSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-4.3-.9L3 20l1.3-4.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>';
-  // Precedence: a drawn character, then an uploaded image, then the fallback
-  // glyph. The character is preferred at 34px and 56px because an illustration
-  // is a smudge at that size and a silhouette is a mark.
-  var headMark = CFG.charHead || avatar || bubbleSvg;
-  var launchMark = CFG.charLaunch || avatar || bubbleSvg;
-  var hasCh = CFG.charLaunch ? " om-has" : "";
 
+  // The frame is built once; everything that comes from the mascot's settings
+  // is written by paint(), so the dashboard preview can repaint it while the
+  // owner edits without losing the conversation they are rehearsing.
   wrap.innerHTML =
-    '<div class="panel" role="dialog" aria-label="Chat with ' + esc(CFG.name) + '">' +
-      '<div class="head"><div class="av' + hasCh + '">' + headMark + "</div>" +
-        "<div><h2>" + esc(CFG.name) + "</h2>" + (CFG.tagline ? "<p>" + esc(CFG.tagline) + "</p>" : "") + "</div>" +
+    '<div class="panel" role="dialog">' +
+      '<div class="head"><div class="av"></div>' +
+        '<div><h2></h2><p class="tag"></p></div>' +
         '<button type="button" data-close aria-label="Close chat">&times;</button></div>' +
       '<div class="log" role="log" aria-live="polite"></div>' +
       '<div class="chips"></div>' +
@@ -206,18 +286,46 @@ const SCRIPT = String.raw`(function () {
         '<button type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/></svg></button></form>' +
       '<p class="foot">Powered by <a href="https://clawnify.com" target="_blank" rel="noopener">Clawnify</a></p>' +
     "</div>" +
-    '<button class="launch' + hasCh + '" type="button" aria-label="Chat with ' + esc(CFG.name) + '">' + launchMark + "</button>";
+    '<button class="launch" type="button"></button>';
   root.appendChild(wrap);
+
+  var current = "idle";
+
+  function paint() {
+    wrap.style.setProperty("--accent", CFG.accent || "#4f46e5");
+    wrap.style.setProperty("--ink", CFG.ink || "#ffffff");
+    wrap.style.setProperty("--launch-bg", CFG.launchBg || CFG.accent || "#4f46e5");
+    wrap.style.setProperty("--launch-ink", CFG.launchInk || CFG.ink || "#ffffff");
+    wrap.style.setProperty("--bottom", (CFG.offsetBottom == null ? 20 : CFG.offsetBottom) + "px");
+    wrap.style.setProperty("--side", (CFG.offsetSide == null ? 20 : CFG.offsetSide) + "px");
+    var avatar = CFG.avatarUrl ? '<img src="' + esc(CFG.avatarUrl) + '" alt="">' : "";
+    // Precedence: a drawn character, then an uploaded image, then the fallback
+    // glyph. The character is preferred at 34px and 56px because an
+    // illustration is a smudge at that size and a silhouette is a mark.
+    var av = root.querySelector(".head .av");
+    av.innerHTML = CFG.charHead || avatar || bubbleSvg;
+    av.className = "av" + (CFG.charHead ? " om-has" : "");
+    root.querySelector(".head h2").textContent = CFG.name;
+    var tag = root.querySelector(".head .tag");
+    tag.textContent = CFG.tagline || "";
+    tag.hidden = !CFG.tagline;
+    var launch = root.querySelector(".launch");
+    launch.innerHTML = CFG.charLaunch || avatar || bubbleSvg;
+    launch.setAttribute("aria-label", "Chat with " + CFG.name);
+    root.querySelector(".panel").setAttribute("aria-label", "Chat with " + CFG.name);
+    setState(current);
+  }
 
   // Every character instance moves together: the launcher and the header are
   // the same bot, so they must never disagree about what it is doing.
   function setState(next) {
+    current = next;
     root.querySelectorAll(".om-ch").forEach(function (el) {
       el.classList.remove("st-idle", "st-think", "st-wait", "st-block");
       el.classList.add("st-" + next);
     });
   }
-  setState("idle");
+  paint();
 
   /** The status the server reports, mapped to how the character should move. */
   function stateFor(status) {
@@ -234,9 +342,28 @@ const SCRIPT = String.raw`(function () {
   var askField = root.querySelector(".ask input");
 
   root.querySelector(".launch").addEventListener("click", toggle);
-  // Open on arrival in preview: the owner came to this screen to try it, and a
-  // preview that needs finding is one nobody uses.
-  if (PREVIEW) toggle();
+  // Open on arrival in the Overview's preview: the owner came to that screen
+  // to try it, and a preview that needs finding is one nobody uses.
+  if (PREVIEW) {
+    if (SELF.getAttribute("data-preview") === "open") toggle();
+    // The dashboard repaints the preview as the owner edits, and takes it off
+    // the page when they leave the screens it belongs to. Only the preview gets
+    // these: on a customer's site the configuration is what was served.
+    window.__openMascot[CFG.key] = {
+      update: function (next) {
+        CFG = next;
+        paint();
+        // Until someone has spoken, the opening line and the starter questions
+        // are settings too, so they follow the edit.
+        if (!turns.length && log.childElementCount) greet();
+      },
+      destroy: function () {
+        state.open = false;
+        host.remove();
+        delete window.__openMascot[CFG.key];
+      },
+    };
+  }
   root.querySelector("[data-close]").addEventListener("click", toggle);
   bar.addEventListener("submit", function (e) { e.preventDefault(); say(field.value); });
   field.addEventListener("keydown", function (e) {
@@ -264,6 +391,8 @@ const SCRIPT = String.raw`(function () {
   }
 
   function greet() {
+    log.innerHTML = "";
+    chips.innerHTML = "";
     add({ role: "assistant", body: CFG.greeting, author_name: CFG.name });
     (CFG.suggested || []).forEach(function (q) {
       var b = document.createElement("button");

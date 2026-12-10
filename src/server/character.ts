@@ -10,6 +10,8 @@
 // the whole reason this can be offered to the overwhelming majority of
 // companies who have no mascot of their own — there is nothing to draw.
 
+import { ID_SLOT } from "./svg.js";
+
 export interface CharacterSpec {
   /** Silhouette key. Empty means no character at all. */
   shape: string;
@@ -20,6 +22,9 @@ export interface CharacterSpec {
   /** Colour the eyes are knocked out in. */
   eye: string;
   eyes: boolean;
+  /** A generated drawing, already through sanitizeFace. Used when shape is
+   *  CUSTOM; the colours and eyes above are then the drawing's own. */
+  svg?: string;
 }
 
 interface Silhouette {
@@ -50,10 +55,14 @@ export const SHAPES: Record<string, Silhouette> = {
   shield: { d: "M38 16Q50 -2 62 16L88 62Q100 80 78 80L22 80Q0 80 12 62Z", ey: 52, eh: 14 },
 };
 
+/** The shape key for a generated character, stored in character_svg. */
+export const CUSTOM = "custom";
+
 export const SHAPE_KEYS = Object.keys(SHAPES);
 
 /** Does this install draw a character at all? */
 export function hasCharacter(spec: CharacterSpec): boolean {
+  if (spec.shape === CUSTOM) return !!spec.svg;
   return spec.shape !== "" && spec.shape in SHAPES;
 }
 
@@ -69,6 +78,13 @@ export function hasCharacter(spec: CharacterSpec): boolean {
  * panel header both draw one on the same page.
  */
 export function characterSvg(spec: CharacterSpec, size: number, uid: string): string {
+  if (spec.shape === CUSTOM) {
+    if (!spec.svg) return "";
+    return (
+      `<svg class="om-ch" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">` +
+      `${spec.svg.split(ID_SLOT).join(`om-${uid}`)}</svg>`
+    );
+  }
   const s = SHAPES[spec.shape];
   if (!s) return "";
   const clip = `om-clip-${uid}`;

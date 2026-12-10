@@ -14,6 +14,8 @@ export interface Env {
     OPENROUTER_API_KEY?: string;
     /** Overrides the model the mascot answers with. */
     MASCOT_MODEL?: string;
+    /** Overrides the model that draws a generated character. */
+    FACE_MODEL?: string;
     /** Minted per org by the platform. Present in production, absent locally. */
     CLAWNIFY_TOKEN?: string;
   };

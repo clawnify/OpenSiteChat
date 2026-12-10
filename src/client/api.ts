@@ -25,6 +25,13 @@ export interface Mascot {
   accent2: string | null;
   character_shape: string;
   character_eyes: boolean;
+  /** A generated character, shown when character_shape is "custom". Cleaned by
+   *  the server; it is never written here by hand. */
+  character_svg: string;
+  /** The launcher's background, or null for automatic. */
+  launcher_bg: string | null;
+  offset_bottom: number;
+  offset_side: number;
   greeting: string;
   tagline: string;
   mode: Mode;
@@ -87,6 +94,19 @@ export const api = {
   createMascot: (body: MascotWrite) => request<Mascot>("/api/mascots", { method: "POST", body: JSON.stringify(body) }),
   updateMascot: (id: string, body: MascotWrite) =>
     request<Mascot>(`/api/mascots/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  /** The widget configuration these unsaved settings would produce. */
+  previewWidget: (mascotId: string, draft: MascotWrite) =>
+    request<Record<string, unknown>>("/api/preview/widget", {
+      method: "POST",
+      body: JSON.stringify({ mascot_id: mascotId, draft }),
+    }),
+  drawFace: (body: {
+    prompt: string;
+    logo: { type: string; data: string } | null;
+    accent: string;
+    accent2: string | null;
+    eyes: boolean;
+  }) => request<{ svg: string }>("/api/preview/face", { method: "POST", body: JSON.stringify(body) }),
   deleteMascot: (id: string) => request<{ ok: boolean }>(`/api/mascots/${id}`, { method: "DELETE" }),
 
   sources: (mascotId: string) => request<{ sources: Source[]; total: number }>(`/api/mascots/${mascotId}/sources?limit=100`),

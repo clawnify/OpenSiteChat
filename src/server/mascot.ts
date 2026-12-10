@@ -3,6 +3,7 @@
 // mascot is.
 
 import { get, query } from "./db.js";
+import type { WidgetSource } from "./widget.js";
 
 export interface MascotRow {
   id: string;
@@ -14,6 +15,10 @@ export interface MascotRow {
   accent2: string | null;
   character_shape: string;
   character_eyes: number;
+  character_svg: string;
+  launcher_bg: string | null;
+  offset_bottom: number;
+  offset_side: number;
   greeting: string;
   tagline: string;
   mode: string;
@@ -35,7 +40,7 @@ export interface ConversationRow {
 }
 
 const MASCOT_COLUMNS = `id, org_id, key, name, avatar_url, accent, accent2, character_shape,
-       character_eyes, greeting, tagline, mode,
+       character_eyes, character_svg, launcher_bg, offset_bottom, offset_side, greeting, tagline, mode,
        suggested, booking_url, handoff_message, allowed_origins, ai_instructions,
        daily_reply_cap, locale`;
 
@@ -62,4 +67,9 @@ export function handoffLine(m: MascotRow): string {
     m.handoff_message.trim() ||
     "Let me pass this to a colleague. Leave your email and someone will come back to you."
   );
+}
+
+/** The saved mascot in the shape widgetConfig reads. */
+export function widgetSource(m: MascotRow): WidgetSource {
+  return { ...m, character_eyes: m.character_eyes === 1 };
 }
