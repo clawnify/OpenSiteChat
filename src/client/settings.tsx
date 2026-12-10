@@ -124,6 +124,14 @@ export function Settings({
   const set = <K extends keyof MascotWrite>(k: K, v: MascotWrite[K]) => setForm((f) => ({ ...f, [k]: v }));
   const origins = lines(originsText, 20);
 
+  // One section open at a time, so the column stays short beside the preview.
+  // It starts on Limits while no website is allowed, because until then the
+  // widget refuses every visitor.
+  const [openSection, setOpenSection] = useState<string | null>(() =>
+    mascot.allowed_origins.length === 0 ? "Limits" : "Who it is",
+  );
+  const toggleSection = (title: string) => setOpenSection((cur) => (cur === title ? null : title));
+
   // The open preview follows every edit, before anything is saved. The server
   // builds the configuration, so the preview is the real widget with these
   // settings rather than a guess at it. Debounced: a colour picker fires on
@@ -158,16 +166,19 @@ export function Settings({
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       {/* The preview comes first on a narrow screen, so it is seen before the
           settings that change it; beside them, it stays in view while they scroll. */}
-      <aside className="xl:sticky xl:top-6 xl:order-last">
+      <aside className="min-w-0 xl:sticky xl:top-6 xl:order-last">
         <SitePreview mascotKey={mascot.key} config={previewConfig} />
       </aside>
 
-      <div className="grid min-w-0 gap-3">
-      <Section icon={Code} title="Install" hint="Paste this once, just before the closing body tag of every page it should appear on.">
+      {/* grid-cols-1 is minmax(0, 1fr): without it the column's own track is
+          sized by its widest line, and the snippet's one long line pushed every
+          section under the preview. */}
+      <div className="grid min-w-0 grid-cols-1 gap-3">
+      <Section icon={Code} title="Install" open={openSection === "Install"} onToggle={toggleSection} hint="Paste this once, just before the closing body tag of every page it should appear on.">
         <Snippet origin={origin} mascotKey={mascot.key} />
       </Section>
 
-      <Section icon={IdentificationCard} title="Who it is" hint="What a visitor sees before they type anything." defaultOpen>
+      <Section icon={IdentificationCard} title="Who it is" open={openSection === "Who it is"} onToggle={toggleSection} hint="What a visitor sees before they type anything.">
         <div className="grid gap-4">
           <Field label="Name">
             <input className={inputClass} value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -222,7 +233,7 @@ export function Settings({
         </div>
       </Section>
 
-      <Section icon={Smiley} title="Its face" hint="Drawn rather than uploaded, because a picture is a smudge at the size a chat button actually is. It moves to show what it is doing.">
+      <Section icon={Smiley} title="Its face" open={openSection === "Its face"} onToggle={toggleSection} hint="Drawn rather than uploaded, because a picture is a smudge at the size a chat button actually is. It moves to show what it is doing.">
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-3">
             {SHAPES.map((sh) => (
@@ -328,7 +339,7 @@ export function Settings({
         </div>
       </Section>
 
-      <Section icon={Layout} title="On the page" hint="Where the button sits on your site, and what colour it is.">
+      <Section icon={Layout} title="On the page" open={openSection === "On the page"} onToggle={toggleSection} hint="Where the button sits on your site, and what colour it is.">
         <div className="grid gap-4">
           <Field label="Button colour" hint="Automatic uses your brand colour, or white behind a drawn face so the face stays visible.">
             <div className="flex items-center gap-2">
@@ -373,7 +384,7 @@ export function Settings({
         </div>
       </Section>
 
-      <Section icon={ChatCircleDots} title="Who answers" hint="The mascot can answer on its own, or be a way of reaching you and nothing more.">
+      <Section icon={ChatCircleDots} title="Who answers" open={openSection === "Who answers"} onToggle={toggleSection} hint="The mascot can answer on its own, or be a way of reaching you and nothing more.">
         <div className="grid gap-4">
           <Field label="Mode">
             <select className={inputClass} value={form.mode} onChange={(e) => set("mode", e.target.value as MascotWrite["mode"])}>
@@ -410,7 +421,7 @@ export function Settings({
         </div>
       </Section>
 
-      <Section icon={ShieldCheck} title="Limits" hint="What stops a copied snippet from running up your bill on somebody else's website." defaultOpen={origins.length === 0}>
+      <Section icon={ShieldCheck} title="Limits" open={openSection === "Limits"} onToggle={toggleSection} hint="What stops a copied snippet from running up your bill on somebody else's website.">
         <div className="grid gap-4">
           <Field
             label="Websites allowed to use it"
@@ -468,24 +479,25 @@ export function Settings({
 }
 
 /**
- * One group of settings, folded. Every group closes, so the column stays short
- * enough to keep the preview beside it; a group opens on a click on its whole
- * header row, which is a real button with the state announced.
+ * One group of settings, folded. Opening one closes the others (Settings holds
+ * which), so the column stays short enough to keep the preview beside it. The
+ * whole header row is a real button with its state announced.
  */
 function Section({
   icon: Icon,
   title,
   hint,
-  defaultOpen = false,
+  open,
+  onToggle,
   children,
 }: {
   icon: ComponentType<IconProps>;
   title: string;
   hint: string;
-  defaultOpen?: boolean;
+  open: boolean;
+  onToggle: (title: string) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
     <section className="card">
@@ -494,7 +506,7 @@ function Section({
           type="button"
           aria-expanded={open}
           aria-controls={id}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => onToggle(title)}
           className="flex w-full items-start gap-3 rounded-lg p-4 text-left hover:bg-sunken"
         >
           <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-md bg-sunken text-muted">
