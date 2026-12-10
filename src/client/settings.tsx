@@ -1,8 +1,19 @@
 // Who the mascot is, where it may live, and what it is allowed to spend.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
+import {
+  CaretDown,
+  ChatCircleDots,
+  Code,
+  IdentificationCard,
+  Layout,
+  ShieldCheck,
+  Smiley,
+  type IconProps,
+} from "@phosphor-icons/react";
 import { api, type Mascot, type MascotWrite } from "./api";
-import { Card, Confirm, Field, inputClass, primaryClass, quietClass } from "./ui";
+import { Confirm, Field, inputClass, primaryClass, quietClass, Snippet } from "./ui";
+import { SitePreview } from "./site-preview";
 
 const LOCALES = ["en", "nl", "de", "fr", "es", "it"];
 
@@ -28,18 +39,6 @@ function eyeColour(fg: string): string {
     return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#1d1d1b" : "#ffffff";
-}
-
-/** The handle the widget script registers when it runs as the preview. */
-interface PreviewHandle {
-  update: (config: Record<string, unknown>) => void;
-  destroy: () => void;
-}
-
-export function previewWidget(key: string): PreviewHandle | undefined {
-  const registry = (window as unknown as { __openMascot?: Record<string, PreviewHandle | true> }).__openMascot;
-  const handle = registry?.[key];
-  return handle && handle !== true ? handle : undefined;
 }
 
 const CUSTOM = "custom";
@@ -109,7 +108,6 @@ export function Settings({
 }) {
   const [form, setForm] = useState<MascotWrite>(strip(mascot));
   const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // The two one-per-line lists are edited as text and split on save. Splitting
   // on every keystroke drops the empty line Enter just made, so a second entry
@@ -124,7 +122,6 @@ export function Settings({
   }, [mascot]);
 
   const set = <K extends keyof MascotWrite>(k: K, v: MascotWrite[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const snippet = `<script src="${origin}/w/${mascot.key}.js" async></script>`;
   const origins = lines(originsText, 20);
 
   // The open preview follows every edit, before anything is saved. The server
@@ -133,11 +130,12 @@ export function Settings({
   // every pixel the pointer crosses.
   const draft: MascotWrite = { ...form, suggested: lines(suggestedText, 6), allowed_origins: origins };
   const draftKey = JSON.stringify(draft);
+  const [previewConfig, setPreviewConfig] = useState<Record<string, unknown> | null>(null);
   useEffect(() => {
     const t = setTimeout(() => {
       api
         .previewWidget(mascot.id, JSON.parse(draftKey) as MascotWrite)
-        .then((config) => previewWidget(mascot.key)?.update(config))
+        .then(setPreviewConfig)
         .catch(() => {
           // A half-typed value the server refuses (a colour, a number) leaves
           // the preview on the last good state, which is what it should show.
@@ -146,20 +144,6 @@ export function Settings({
     return () => clearTimeout(t);
   }, [draftKey, mascot.id, mascot.key]);
 
-  // Unsaved edits are dropped on leaving this screen, so the preview goes back
-  // to what is actually saved.
-  const saved = useRef(mascot);
-  saved.current = mascot;
-  useEffect(
-    () => () => {
-      const m = saved.current;
-      void api
-        .previewWidget(m.id, strip(m))
-        .then((config) => previewWidget(m.key)?.update(config))
-        .catch(() => {});
-    },
-    [],
-  );
 
   async function save() {
     setSaving(true);
@@ -171,23 +155,19 @@ export function Settings({
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <Card title="Install" hint="Paste this once, just before the closing body tag of every page it should appear on.">
-        <pre className="overflow-x-auto rounded-md bg-sunken p-3 text-xs">{snippet}</pre>
-        <button
-          type="button"
-          className={`${quietClass} mt-3`}
-          onClick={() => {
-            void navigator.clipboard.writeText(snippet);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          }}
-        >
-          {copied ? "Copied" : "Copy snippet"}
-        </button>
-      </Card>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      {/* The preview comes first on a narrow screen, so it is seen before the
+          settings that change it; beside them, it stays in view while they scroll. */}
+      <aside className="xl:sticky xl:top-6 xl:order-last">
+        <SitePreview mascotKey={mascot.key} config={previewConfig} />
+      </aside>
 
-      <Card title="Who it is" hint="What a visitor sees before they type anything.">
+      <div className="grid min-w-0 gap-3">
+      <Section icon={Code} title="Install" hint="Paste this once, just before the closing body tag of every page it should appear on.">
+        <Snippet origin={origin} mascotKey={mascot.key} />
+      </Section>
+
+      <Section icon={IdentificationCard} title="Who it is" hint="What a visitor sees before they type anything." defaultOpen>
         <div className="grid gap-4">
           <Field label="Name">
             <input className={inputClass} value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -240,12 +220,9 @@ export function Settings({
             />
           </Field>
         </div>
-      </Card>
+      </Section>
 
-      <Card
-        title="Its face"
-        hint="Drawn rather than uploaded, because a picture is a smudge at the size a chat button actually is. It moves to show what it is doing."
-      >
+      <Section icon={Smiley} title="Its face" hint="Drawn rather than uploaded, because a picture is a smudge at the size a chat button actually is. It moves to show what it is doing.">
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-3">
             {SHAPES.map((sh) => (
@@ -349,9 +326,9 @@ export function Settings({
             </>
           )}
         </div>
-      </Card>
+      </Section>
 
-      <Card title="On the page" hint="Where the button sits on your site, and what colour it is. The preview in the corner follows as you change it.">
+      <Section icon={Layout} title="On the page" hint="Where the button sits on your site, and what colour it is.">
         <div className="grid gap-4">
           <Field label="Button colour" hint="Automatic uses your brand colour, or white behind a drawn face so the face stays visible.">
             <div className="flex items-center gap-2">
@@ -394,9 +371,9 @@ export function Settings({
             </Field>
           </div>
         </div>
-      </Card>
+      </Section>
 
-      <Card title="Who answers" hint="The mascot can answer on its own, or be a way of reaching you and nothing more.">
+      <Section icon={ChatCircleDots} title="Who answers" hint="The mascot can answer on its own, or be a way of reaching you and nothing more.">
         <div className="grid gap-4">
           <Field label="Mode">
             <select className={inputClass} value={form.mode} onChange={(e) => set("mode", e.target.value as MascotWrite["mode"])}>
@@ -431,9 +408,9 @@ export function Settings({
             </Field>
           )}
         </div>
-      </Card>
+      </Section>
 
-      <Card title="Limits" hint="What stops a copied snippet from running up your bill on somebody else's website.">
+      <Section icon={ShieldCheck} title="Limits" hint="What stops a copied snippet from running up your bill on somebody else's website." defaultOpen={origins.length === 0}>
         <div className="grid gap-4">
           <Field
             label="Websites allowed to use it"
@@ -462,15 +439,16 @@ export function Settings({
             </p>
           )}
         </div>
-      </Card>
+      </Section>
 
-      <div className="flex items-center gap-3 lg:col-span-2">
+      <div className="flex items-center gap-3 pt-2">
         <button type="button" className={primaryClass} onClick={save} disabled={saving || !form.name.trim()}>
           {saving ? "Saving" : "Save changes"}
         </button>
         <button type="button" className={quietClass} onClick={() => setConfirming(true)}>
           Delete this mascot
         </button>
+      </div>
       </div>
 
       {confirming && (
@@ -486,6 +464,57 @@ export function Settings({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * One group of settings, folded. Every group closes, so the column stays short
+ * enough to keep the preview beside it; a group opens on a click on its whole
+ * header row, which is a real button with the state announced.
+ */
+function Section({
+  icon: Icon,
+  title,
+  hint,
+  defaultOpen = false,
+  children,
+}: {
+  icon: ComponentType<IconProps>;
+  title: string;
+  hint: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <section className="card">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-start gap-3 rounded-lg p-4 text-left hover:bg-sunken"
+        >
+          <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-md bg-sunken text-muted">
+            <Icon size={16} aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{title}</span>
+            <span className="mt-0.5 block text-sm font-normal text-muted">{hint}</span>
+          </span>
+          <CaretDown
+            size={16}
+            aria-hidden="true"
+            className={`mt-1.5 flex-none text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+      </h2>
+      <div id={id} hidden={!open} className="px-4 pb-5">
+        {children}
+      </div>
+    </section>
   );
 }
 

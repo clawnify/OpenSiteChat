@@ -226,6 +226,12 @@ export function registerInbox(app: App) {
           replies_today: z.number(),
           waiting: z.number(),
           leads: z.number(),
+          heard_from: z
+            .array(z.string())
+            .openapi({
+              description:
+                "Mascots that have had at least one conversation with a real visitor, which is the only proof the snippet is on a live page. Preview chats are never stored, so they do not count.",
+            }),
         }),
       ),
       403: fail("No organisation"),
@@ -245,6 +251,14 @@ export function registerInbox(app: App) {
       ),
       waiting: await one(`SELECT COUNT(*) AS n FROM conversations WHERE org_id = ? AND status = 'waiting_human'`, [org]),
       leads: await one(`SELECT COUNT(*) AS n FROM conversations WHERE org_id = ? AND visitor_email IS NOT NULL`, [org]),
+      // One indexed EXISTS per mascot (conversations_by_mascot_status), so the
+      // cost follows the number of mascots, never the traffic.
+      heard_from: (
+        await query<{ id: string }>(
+          `SELECT id FROM mascots m WHERE org_id = ? AND EXISTS (SELECT 1 FROM conversations c WHERE c.mascot_id = m.id)`,
+          [org],
+        )
+      ).map((r) => r.id),
     } as never);
   });
 }

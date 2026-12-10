@@ -2,7 +2,7 @@
 // system lives in styles.css, and a component library on top of four screens
 // would be more code than the screens.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 export function Card({ title, hint, children, action }: { title?: string; hint?: string; children: ReactNode; action?: ReactNode }) {
   return (
@@ -103,6 +103,29 @@ export function Confirm({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The embed snippet with its copy button. Settings and the Overview's install
+ *  step show the same block, so the line someone copies is the same in both. */
+export function Snippet({ origin, mascotKey }: { origin: string; mascotKey: string }) {
+  const [copied, setCopied] = useState(false);
+  const snippet = `<script src="${origin}/w/${mascotKey}.js" async></script>`;
+  return (
+    <div>
+      <pre className="overflow-x-auto rounded-md bg-sunken p-3 text-xs">{snippet}</pre>
+      <button
+        type="button"
+        className={`${quietClass} mt-3`}
+        onClick={() => {
+          void navigator.clipboard.writeText(snippet);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        }}
+      >
+        {copied ? "Copied" : "Copy snippet"}
+      </button>
     </div>
   );
 }

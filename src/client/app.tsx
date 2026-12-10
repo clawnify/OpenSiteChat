@@ -1,12 +1,13 @@
 // The shell: which mascot you are looking at, and which of its four screens.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppNav, reportLocation, type AppNavItem } from "@clawnify/app/client";
 import { api, type Mascot, type MascotWrite, type Overview } from "./api";
-import { Card, Empty, Field, inputClass, primaryClass, Pill } from "./ui";
+import { Card, Empty, Field, inputClass, primaryClass, Pill, Snippet } from "./ui";
 import { Inbox } from "./inbox";
 import { Knowledge } from "./knowledge";
-import { previewWidget, Settings } from "./settings";
+import { Settings } from "./settings";
+import { previewWidget } from "./site-preview";
 
 type View = "overview" | "inbox" | "knowledge" | "settings";
 
@@ -76,9 +77,8 @@ export function App() {
         onNavigate={(item) => go(item.id as View)}
       />
 
-      {/* One instance across Overview and Settings, so moving between them keeps
-          the conversation the owner is rehearsing. */}
-      {mascot && (view === "overview" || view === "settings") && <TryIt key={mascot.key} mascotKey={mascot.key} open={view === "overview"} />}
+      {/* Settings has its own preview, on a sample website. */}
+      {mascot && view === "overview" && <TryIt key={mascot.key} mascotKey={mascot.key} />}
 
       <main className="min-w-0 flex-1 p-6 md:p-8">
         <div className="flex flex-wrap items-start gap-4">
@@ -119,7 +119,7 @@ export function App() {
               onError={setError}
             />
           ) : view === "overview" ? (
-            <OverviewScreen mascot={mascot} counts={overview} onGo={go} />
+            <OverviewScreen mascot={mascot} counts={overview} origin={window.location.origin} onGo={go} />
           ) : view === "inbox" ? (
             <Inbox mascotId={mascot.id} onError={setError} />
           ) : view === "knowledge" ? (
@@ -155,18 +155,15 @@ const SUBTITLE: Record<View, string> = {
 };
 
 /**
- * The real widget, loaded on the Overview and Settings so the owner can hear
- * what a visitor would hear, and see each setting change as they make it.
+ * The real widget, loaded on the Overview so the owner can hear what a visitor
+ * would hear.
  *
  * It loads the same script a customer's site loads, marked data-preview, which
  * points it at the stateless route. Rendering a lookalike in React instead would
  * drift from the thing it claims to preview within a release or two, and the
  * first person to notice would be a customer.
  */
-function TryIt({ mascotKey, open }: { mascotKey: string; open: boolean }) {
-  // Read once, at load. The Overview opens it, because the owner went there to
-  // try it; Settings starts with it closed, because open it covers the form.
-  const openAtLoad = useRef(open);
+function TryIt({ mascotKey }: { mascotKey: string }) {
   useEffect(() => {
     const s = document.createElement("script");
     // The widget is cached at the edge for two minutes, which is right for a
@@ -175,7 +172,8 @@ function TryIt({ mascotKey, open }: { mascotKey: string; open: boolean }) {
     // changes a setting and comes back must not be shown the previous one.
     s.src = `/w/${mascotKey}.js?t=${Date.now()}`;
     s.async = true;
-    s.setAttribute("data-preview", openAtLoad.current ? "open" : "");
+    // "open": the owner came to this screen to try it.
+    s.setAttribute("data-preview", "open");
     document.body.appendChild(s);
     return () => {
       s.remove();
@@ -188,19 +186,64 @@ function TryIt({ mascotKey, open }: { mascotKey: string; open: boolean }) {
 function OverviewScreen({
   mascot,
   counts,
+  origin,
   onGo,
 }: {
   mascot: Mascot;
   counts: Overview | null;
+  origin: string;
   onGo: (view: View) => void;
 }) {
-  const ready = mascot.allowed_origins.length > 0;
+  const allowed = mascot.allowed_origins.length > 0;
+  // Only a real visitor's conversation proves the snippet is on a live page.
+  // Until counts arrive, assume it is, so the install step never flashes up on
+  // a mascot that has been live for months.
+  const heard = counts ? counts.heard_from.includes(mascot.id) : true;
   return (
     <div className="grid gap-5">
+      {!heard && (
+        <Card
+          title="Put it on your website"
+          hint="Two steps, once. This goes away when the first visitor talks to it."
+        >
+          <ol className="grid gap-5">
+            <li className="grid gap-2">
+              <p className="text-sm font-medium">1. Say which website it belongs on</p>
+              {allowed ? (
+                <p className="text-sm text-muted">
+                  Allowed on {mascot.allowed_origins.join(", ")}.{" "}
+                  <button type="button" className="font-medium text-foreground underline" onClick={() => onGo("settings")}>
+                    Change
+                  </button>
+                </p>
+              ) : (
+                <div className="grid gap-2">
+                  <p className="text-sm text-muted">Until you do, it refuses every visitor, so a copied snippet is no use to anyone else.</p>
+                  <div>
+                    <button type="button" className={primaryClass} onClick={() => onGo("settings")}>
+                      Add your website
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+            <li className="grid gap-2">
+              <p className="text-sm font-medium">2. Paste this on every page, just before the closing body tag</p>
+              <p className="text-sm text-muted">
+                Or send it to whoever looks after your site. Most site builders have a place for code in the footer.
+              </p>
+              <Snippet origin={origin} mascotKey={mascot.key} />
+            </li>
+          </ol>
+        </Card>
+      )}
+
       <Card
         title={mascot.name}
         hint={mascot.mode === "ai" ? "Answers on its own, and you can take any conversation over." : "Takes messages. Every reply is yours."}
-        action={<Pill tone={ready ? "success" : "warning"}>{ready ? "Live" : "Not installed"}</Pill>}
+        action={
+          <Pill tone={heard ? "success" : "warning"}>{heard ? "Live" : allowed ? "Not on your site yet" : "Not installed"}</Pill>
+        }
       >
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[
@@ -218,13 +261,6 @@ function OverviewScreen({
         </dl>
       </Card>
 
-      {!ready && (
-        <Card title="One thing left" hint="It will not answer anyone until you tell it which website it belongs on.">
-          <button type="button" className={primaryClass} onClick={() => onGo("settings")}>
-            Add your website
-          </button>
-        </Card>
-      )}
 
       <Card
         title="Try it"
