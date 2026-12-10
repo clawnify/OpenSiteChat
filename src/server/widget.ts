@@ -187,7 +187,7 @@ const SCRIPT = String.raw`(function () {
   style.textContent = [
     ":host{all:initial}",
     "*{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
-    ".wrap{position:fixed;right:var(--side);bottom:var(--bottom);z-index:2147483000;display:flex;flex-direction:column;align-items:flex-end;gap:12px}",
+    ".wrap{position:fixed;right:var(--side);bottom:var(--bottom);z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:12px}",
     ".launch{width:56px;height:56px;border-radius:9999px;border:0;cursor:pointer;background:var(--launch-bg);color:var(--launch-ink);box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:0;overflow:hidden}",
     ".launch:focus-visible{outline:3px solid var(--accent);outline-offset:3px}",
     ".launch img{width:100%;height:100%;object-fit:cover}",
@@ -201,7 +201,7 @@ const SCRIPT = String.raw`(function () {
     ".head p{margin:2px 0 0;font-size:12px;opacity:.85;line-height:1.2}",
     ".head button{margin-left:auto;background:transparent;border:0;color:var(--ink);cursor:pointer;font-size:20px;line-height:1;padding:4px 6px;border-radius:8px}",
     ".head button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
-    ".log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:#f7f7f8}",
+    ".log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:10px;background:#f7f7f8}",
     ".msg{max-width:84%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}",
     ".them{background:#fff;color:#18181b;border:1px solid #e4e4e7;align-self:flex-start;border-bottom-left-radius:4px}",
     ".me{background:var(--accent);color:var(--ink);align-self:flex-end;border-bottom-right-radius:4px}",
@@ -215,10 +215,12 @@ const SCRIPT = String.raw`(function () {
     // [hidden], so without this the email capture shows on every conversation
     // from the first frame, before anyone has asked for a person.
     ".ask[hidden]{display:none}",
-    ".ask input{flex:1;min-width:0;border:1px solid #e4e4e7;border-radius:9px;padding:8px 10px;font-size:13px}",
+    // 16px is the floor on every field a visitor types into: below it, iOS
+    // Safari zooms the whole page in on focus and leaves it zoomed.
+    ".ask input{flex:1;min-width:0;border:1px solid #e4e4e7;border-radius:9px;padding:6px 10px;font-size:16px}",
     ".ask button{border:0;background:var(--accent);color:var(--ink);border-radius:9px;padding:8px 12px;font-size:13px;cursor:pointer}",
     ".bar{display:flex;gap:8px;padding:12px;border-top:1px solid #e4e4e7;background:#fff}",
-    ".bar textarea{flex:1;resize:none;border:1px solid #e4e4e7;border-radius:10px;padding:9px 11px;font-size:14px;line-height:1.4;max-height:96px;min-height:38px}",
+    ".bar textarea{flex:1;resize:none;border:1px solid #e4e4e7;border-radius:10px;padding:8px 11px;font-size:16px;line-height:1.25;max-height:96px;min-height:38px}",
     ".bar textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}",
     ".bar button{border:0;background:var(--accent);color:var(--ink);border-radius:10px;width:38px;height:38px;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center}",
     ".bar button:disabled{opacity:.5;cursor:default}",
@@ -261,6 +263,17 @@ const SCRIPT = String.raw`(function () {
     // That put 23px above the line and 19px below it. The bar's own 12px of
     // bottom padding is the gap above, so the padding below matches it.
     ".foot{font-size:11px;color:#a1a1aa;text-align:center;margin:0;padding:0 0 12px;background:#fff}",
+    // On a phone the open chat takes the whole screen, like a messaging app: a
+    // 360px card floating over a 390px page leaves slivers of the site to
+    // mis-tap, and the keyboard covers half of it anyway. The launcher hides
+    // while it is open, because the header's close button does its job. The
+    // insets keep the header and footer clear of the notch and the home bar.
+    "@media (max-width:640px){" +
+      ".panel{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;border-radius:0;box-shadow:none}" +
+      ".wrap.open .launch{display:none}" +
+      ".head{padding-top:calc(14px + env(safe-area-inset-top))}" +
+      ".foot{padding-bottom:calc(12px + env(safe-area-inset-bottom))}" +
+    "}",
     ".foot a{color:#a1a1aa}",
   ].join("");
   root.appendChild(style);
@@ -383,6 +396,7 @@ const SCRIPT = String.raw`(function () {
   function toggle() {
     state.open = !state.open;
     panel.classList.toggle("on", state.open);
+    wrap.classList.toggle("open", state.open);
     if (state.open) {
       if (!log.childElementCount) greet();
       field.focus();

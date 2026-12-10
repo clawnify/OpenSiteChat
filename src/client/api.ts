@@ -83,6 +83,8 @@ export interface Overview {
   replies_today: number;
   waiting: number;
   leads: number;
+  /** Mascots that have had a real visitor, so the snippet is live somewhere. */
+  heard_from: string[];
 }
 
 export type MascotWrite = Omit<Mascot, "id" | "key" | "created_at">;
