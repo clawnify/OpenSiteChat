@@ -166,11 +166,14 @@ export function Settings({
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       {/* The preview comes first on a narrow screen, so it is seen before the
           settings that change it; beside them, it stays in view while they scroll. */}
-      <aside className="xl:sticky xl:top-6 xl:order-last">
+      <aside className="min-w-0 xl:sticky xl:top-6 xl:order-last">
         <SitePreview mascotKey={mascot.key} config={previewConfig} />
       </aside>
 
-      <div className="grid min-w-0 gap-3">
+      {/* grid-cols-1 is minmax(0, 1fr): without it the column's own track is
+          sized by its widest line, and the snippet's one long line pushed every
+          section under the preview. */}
+      <div className="grid min-w-0 grid-cols-1 gap-3">
       <Section icon={Code} title="Install" open={openSection === "Install"} onToggle={toggleSection} hint="Paste this once, just before the closing body tag of every page it should appear on.">
         <Snippet origin={origin} mascotKey={mascot.key} />
       </Section>
