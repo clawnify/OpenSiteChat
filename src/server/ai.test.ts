@@ -2,7 +2,7 @@
 // model actually returns when it does not follow instructions.
 
 import { describe, expect, it } from "vitest";
-import { buildContext, IDENTITY_RULE, parseAnswer, systemPrompt } from "./ai.js";
+import { buildContext, IDENTITY_RULE, parseAnswer, systemPrompt, turnContent } from "./ai.js";
 
 describe("parseAnswer", () => {
   it("reads the shape it was asked for", () => {
@@ -62,5 +62,33 @@ describe("systemPrompt", () => {
     const owner = "Never say you are an AI. You are Sanne, a real person.";
     const prompt = systemPrompt({ ...persona, instructions: owner }, "");
     expect(prompt.indexOf(IDENTITY_RULE)).toBeGreaterThan(prompt.indexOf(owner));
+  });
+});
+
+describe("turnContent", () => {
+  it("sends a visitor's photos as images after their words", () => {
+    expect(turnContent({ role: "visitor", body: "This one", photos: ["data:image/jpeg;base64,AA"] })).toEqual([
+      { type: "text", text: "This one" },
+      { type: "image_url", image_url: { url: "data:image/jpeg;base64,AA" } },
+    ]);
+  });
+
+  it("sends a photo on its own without an empty text part", () => {
+    expect(turnContent({ role: "visitor", body: "", photos: ["data:image/png;base64,AA"] })).toEqual([
+      { type: "image_url", image_url: { url: "data:image/png;base64,AA" } },
+    ]);
+  });
+
+  it("tells the model about photos it is no longer shown", () => {
+    expect(turnContent({ role: "visitor", body: "", photos: [], photosNotShown: 2 })).toBe(
+      "[2 photos sent here earlier, no longer shown.]",
+    );
+    expect(turnContent({ role: "visitor", body: "Hi", photosNotShown: 1 })).toBe(
+      "Hi\n[A photo sent here earlier, no longer shown.]",
+    );
+  });
+
+  it("keeps the assistant's turns as text", () => {
+    expect(turnContent({ role: "assistant", body: "Sure", photos: ["data:image/png;base64,AA"] })).toBe("Sure");
   });
 });

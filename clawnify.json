@@ -19,7 +19,7 @@
   "app": {
     "framework": "react+hono",
     "database": true,
-    "storage": false
+    "storage": true
   },
   "env": {
     "required": [

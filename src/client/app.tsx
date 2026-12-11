@@ -314,6 +314,7 @@ function FirstMascot({ onCreated, onError }: { onCreated: (m: Mascot) => void; o
         offset_side: 20,
         avatar_url: null,
         mode: "ai",
+        photos: false,
         suggested: [],
         booking_url: null,
         handoff_message: "",

@@ -6,6 +6,10 @@ import { OpenAPIHono, z } from "@clawnify/app";
 export interface Env {
   Bindings: {
     DB: D1Database;
+    /** The app's file bucket: photos visitors attach. Bound by the platform
+     *  because clawnify.json declares storage; absent on an install whose
+     *  bucket does not exist yet, and photos stay off until it does. */
+    UPLOADS?: R2Bucket;
     /**
      * Resolved by the platform from the org's own key, then the managed key
      * carrying its plan credits, so it is present without anyone visiting a

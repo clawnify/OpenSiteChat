@@ -23,6 +23,7 @@ import { handoffLine, mascotById, sourcesFor } from "../mascot.js";
 import { clean, WriteSchema } from "./mascots.js";
 import { widgetConfig } from "../widget.js";
 import { generateFace, LOGO_TYPES, MAX_LOGO_BASE64 } from "../face.js";
+import { decodePhoto, MAX_PHOTO_DATA_URL, MAX_PHOTOS_IN_PROMPT, MAX_PHOTOS_PER_MESSAGE } from "../photos.js";
 
 /** The same ceiling the widget imposes on a visitor's turn. */
 const MAX_MESSAGE_CHARS = 1000;
@@ -48,10 +49,16 @@ export function registerPreview(app: App) {
                   z.object({
                     role: z.enum(["visitor", "assistant", "human"]),
                     body: z.string().max(MAX_MESSAGE_CHARS),
+                    photos: z.array(z.string().max(MAX_PHOTO_DATA_URL)).max(MAX_PHOTOS_PER_MESSAGE).optional(),
                   }),
                 )
                 .min(1)
-                .max(MAX_TURNS),
+                .max(MAX_TURNS)
+                // The tab holds the transcript and sends it every turn, so it
+                // sends only the photos the model would look at.
+                .refine((list) => list.reduce((n, t) => n + (t.photos?.length ?? 0), 0) <= MAX_PHOTOS_IN_PROMPT, {
+                  message: `Send at most ${MAX_PHOTOS_IN_PROMPT} photos in a preview transcript.`,
+                }),
             }),
           },
         },
@@ -62,6 +69,7 @@ export function registerPreview(app: App) {
         "The reply",
         z.object({ reply: z.string(), handoff: z.boolean() }).openapi("PreviewReply"),
       ),
+      400: fail("A photo that is not a JPEG, PNG or WebP"),
       403: fail("No organisation"),
       404: fail("No such mascot"),
     },
@@ -74,6 +82,14 @@ export function registerPreview(app: App) {
     const { mascot_id, messages } = c.req.valid("json");
     const m = await mascotById(org, mascot_id);
     if (!m) return c.json({ error: "No such mascot" }, 404);
+    // Checked as the public route checks them, though nothing is stored: the
+    // model is not shown a file that is not a photo.
+    for (const t of messages) {
+      for (const p of t.photos ?? []) {
+        const d = decodePhoto(p);
+        if ("error" in d) return c.json({ error: "That photo could not be read. Try a JPEG, PNG or WebP." }, 400);
+      }
+    }
 
     // A mascot with the model switched off has nothing to preview: every reply
     // on the real thing would be the handoff line, so that is what this says.
@@ -145,6 +161,8 @@ export function registerPreview(app: App) {
         avatar_url: d.avatar_url ?? null,
         accent2: d.accent2 ?? null,
         launcher_bg: d.launcher_bg ?? null,
+        // As a visitor would get it: no button until the install has its bucket.
+        photos: d.photos && Boolean(c.env.UPLOADS),
       },
       new URL(c.req.url).origin,
     );

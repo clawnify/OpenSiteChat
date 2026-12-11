@@ -64,6 +64,9 @@ POST /api/mascots/{id}/sources   { "kind": "text", "title": "…", "content": "�
 
 - `GET /api/overview` — the four counts. Free.
 - `GET /api/conversations?status=waiting_human` — the queue that matters.
+- `GET /api/conversations/{id}`: messages carry `photos`, paths to
+  `GET /api/conversations/{id}/photos/{name}`, which answers only a member of
+  the org that owns the conversation.
 - `POST /api/conversations/{id}/reply` — writes as a person and takes the
   conversation over. The model stays out of it until someone sets the status
   back to `ai`.
@@ -80,6 +83,12 @@ POST /api/mascots/{id}/sources   { "kind": "text", "title": "…", "content": "�
   `acme.com` does not cover `shop.acme.com`. `*.acme.com` covers a domain and
   every subdomain; a wildcard on a shared host such as `*.myclawnify.com` is
   refused, because it would cover other customers. Add the owner's own address.
+- Photos on in Settings but no photo button in the widget means the install has
+  no file bucket yet. The platform creates it on the app's next update; the
+  Settings screen says so under the switch.
+- A visitor refused a photo hit one of four limits: 3 per message, 10 per
+  conversation, 200 per assistant per day, or a file that is not a JPEG, PNG or
+  WebP by its own bytes. The refusal says which, in the assistant's language.
 - A visitor getting the handoff line for everything, with no error anywhere,
   means `sources` is empty. The mascot is behaving correctly and knows nothing.
 
@@ -88,6 +97,8 @@ POST /api/mascots/{id}/sources   { "kind": "text", "title": "…", "content": "�
 - **Spends the org's credits:** every visitor message in `ai` mode, once per
   turn. `daily_reply_cap` is the ceiling and the app enforces it; past it the
   mascot takes messages instead of answering.
+- **Photos cost more.** With `photos` on, each answer also sends the model up
+  to the 4 most recent photos in that conversation, about a page of text each.
 - **Free:** every route in this file except the visitor's own chat. Reading a
   page into `sources` is a plain fetch and costs nothing, and re-reading a page
   is cheaper than letting the mascot guess.

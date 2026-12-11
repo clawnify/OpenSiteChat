@@ -19,7 +19,22 @@
 
 import { get, query, run } from "../db.js";
 import { now, parseList, uid, type App } from "../env.js";
-import { answer, buildContext, type Turn } from "../ai.js";
+import { answer, buildContext, MAX_HISTORY, type Turn } from "../ai.js";
+import {
+  decodePhoto,
+  MAX_PHOTO_DATA_URL,
+  keepRecentPhotos,
+  MAX_PHOTOS_IN_PROMPT,
+  MAX_PHOTOS_PER_CONVERSATION,
+  MAX_PHOTOS_PER_DAY,
+  MAX_PHOTOS_PER_MESSAGE,
+  photoKeys,
+  photoPrefix,
+  sniffPhoto,
+  toDataUrl,
+  type PhotoType,
+} from "../photos.js";
+import { fill, widgetText } from "../widget-text.js";
 import { handoffLine, mascotByKey, sourcesFor, widgetSource, type ConversationRow, type MascotRow } from "../mascot.js";
 import {
   corsHeaders,
@@ -45,6 +60,9 @@ interface PublicMessage {
   created_at: string;
 }
 
+/** Three photos at their largest, and room for the text and the fields. */
+const MAX_CHAT_BODY = MAX_PHOTOS_PER_MESSAGE * MAX_PHOTO_DATA_URL + 64_000;
+
 export function registerPublic(app: App) {
   // ── The loader ──────────────────────────────────────────────────────────
   //
@@ -58,7 +76,7 @@ export function registerPublic(app: App) {
 
     const origin = new URL(c.req.url).origin;
     return c.body(
-      widgetScript(widgetConfig(widgetSource(m), origin)),
+      widgetScript(widgetConfig(widgetSource(m, Boolean(c.env.UPLOADS)), origin)),
       200,
       { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": SCRIPT_CACHE },
     );
@@ -85,6 +103,11 @@ export function registerPublic(app: App) {
 
   // ── A visitor says something ────────────────────────────────────────────
   app.post("/api/public/chat", async (c) => {
+    // Refused by its declared size before it is parsed: the largest honest
+    // message is three photos and a paragraph.
+    if (Number(c.req.header("Content-Length") ?? 0) > MAX_CHAT_BODY) {
+      return c.json({ error: "That message is too large." }, 413, corsHeaders(c.req.header("Origin") ?? null));
+    }
     const body = await c.req.json().catch(() => null);
     const key = str(body?.key);
     const origin = c.req.header("Origin") ?? null;
@@ -99,10 +122,17 @@ export function registerPublic(app: App) {
     }
     const cors = corsHeaders(origin);
 
+    const t = widgetText(m.locale);
     const text = str(body?.message).trim();
-    if (!text) return c.json({ error: "Say something first." }, 400, cors);
+    const sent: unknown[] = Array.isArray(body?.photos) ? body.photos : [];
+    if (!text && !sent.length) return c.json({ error: t.empty }, 400, cors);
     if (text.length > MAX_MESSAGE_CHARS) {
-      return c.json({ error: `Please keep it under ${MAX_MESSAGE_CHARS} characters.` }, 400, cors);
+      return c.json({ error: fill(t.tooLong, { n: MAX_MESSAGE_CHARS }) }, 400, cors);
+    }
+    const bucket = c.env.UPLOADS;
+    if (sent.length && (m.photos !== 1 || !bucket)) return c.json({ error: t.photosOff }, 403, cors);
+    if (sent.length > MAX_PHOTOS_PER_MESSAGE) {
+      return c.json({ error: fill(t.tooManyPhotos, { n: MAX_PHOTOS_PER_MESSAGE }) }, 400, cors);
     }
 
     const address = c.req.header("CF-Connecting-IP") ?? "local";
@@ -113,7 +143,24 @@ export function registerPublic(app: App) {
       [ipHash, minuteAgo()],
     );
     if (burst >= MAX_MESSAGES_PER_MINUTE) {
-      return c.json({ error: "That is a lot of messages at once. Give it a moment." }, 429, cors);
+      return c.json({ error: t.slowDown }, 429, cors);
+    }
+
+    // Checked byte by byte after the cheap refusals, so a flood is turned away
+    // before anything is decoded.
+    const photos: Array<{ bytes: Uint8Array; type: PhotoType }> = [];
+    for (const p of sent) {
+      const d = decodePhoto(p);
+      if ("error" in d) return c.json({ error: t[d.error] }, 400, cors);
+      photos.push(d);
+    }
+    if (photos.length) {
+      const today = await countOne(
+        `SELECT COALESCE(SUM(json_array_length(photos)), 0) AS n FROM messages
+          WHERE mascot_id = ? AND role = 'visitor' AND created_at >= ?`,
+        [m.id, dayStart()],
+      );
+      if (today + photos.length > MAX_PHOTOS_PER_DAY) return c.json({ error: t.photosFullToday }, 429, cors);
     }
 
     // Resume or open. A conversation is only resumed when the id and the token
@@ -124,12 +171,28 @@ export function registerPublic(app: App) {
 
     const turns = await countOne(`SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?`, [convo.id]);
     if (turns >= MAX_MESSAGES_PER_CONVERSATION) {
-      return c.json({ error: "This conversation has run long. Please start a new one." }, 429, cors);
+      return c.json({ error: t.longConversation }, 429, cors);
+    }
+
+    const keys: string[] = [];
+    if (photos.length && bucket) {
+      const held = await countOne(
+        `SELECT COALESCE(SUM(json_array_length(photos)), 0) AS n FROM messages WHERE conversation_id = ?`,
+        [convo.id],
+      );
+      if (held + photos.length > MAX_PHOTOS_PER_CONVERSATION) {
+        return c.json({ error: t.photosFullConversation }, 429, cors);
+      }
+      for (const p of photos) {
+        const key = photoPrefix(m.id, convo.id) + uid();
+        await bucket.put(key, p.bytes, { httpMetadata: { contentType: p.type } });
+        keys.push(key);
+      }
     }
 
     const at = now();
-    await addMessage(m, convo.id, "visitor", text, null, ipHash, at);
-    await touch(convo.id, text, 1);
+    await addMessage(m, convo.id, "visitor", text, null, ipHash, at, keys);
+    await touch(convo.id, text || (keys.length === 1 ? "Photo" : `${keys.length} photos`), 1);
 
     const out: PublicMessage[] = [];
 
@@ -162,10 +225,11 @@ export function registerPublic(app: App) {
       return c.json({ conversationId: convo.id, token: convo.token, status: "waiting_human", messages: out }, 200, cors);
     }
 
-    const history = await query<Turn>(
-      `SELECT role, body FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 40`,
+    const rows = await query<{ role: Turn["role"]; body: string; photos: string }>(
+      `SELECT role, body, photos FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 40`,
       [convo.id],
     );
+    const history = await withPhotos(rows.slice(-MAX_HISTORY), bucket);
 
     let reply: string;
     let handoff = false;
@@ -306,12 +370,13 @@ async function addMessage(
   authorName: string | null,
   ipHash: string | null,
   at: string,
+  photos: string[] = [],
 ): Promise<PublicMessage> {
   const id = uid();
   await run(
-    `INSERT INTO messages (id, org_id, mascot_id, conversation_id, role, body, author_name, ip_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, m.org_id, m.id, conversationId, role, body, authorName, ipHash, at],
+    `INSERT INTO messages (id, org_id, mascot_id, conversation_id, role, body, photos, author_name, ip_hash, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, m.org_id, m.id, conversationId, role, body, JSON.stringify(photos), authorName, ipHash, at],
   );
   return { id, role, body, author_name: authorName, created_at: at };
 }
@@ -329,6 +394,37 @@ function touch(conversationId: string, preview: string, unread: 0 | 1): Promise<
 
 /** Never downgrades a conversation a person already took: the model losing a
  *  race with a colleague must not hand the thread back to itself. */
+/**
+ * The turns the model reads, with the most recent photos loaded from the
+ * bucket as images. Older ones are only counted, so the model knows they were
+ * sent without every answer paying to look at them again.
+ */
+async function withPhotos(
+  rows: Array<{ role: Turn["role"]; body: string; photos: string }>,
+  bucket: R2Bucket | undefined,
+): Promise<Turn[]> {
+  const kept = keepRecentPhotos(
+    rows.map((r) => ({ role: r.role, body: r.body, photos: photoKeys(r.photos) })),
+    bucket ? MAX_PHOTOS_IN_PROMPT : 0,
+  );
+  return Promise.all(
+    kept.map(async (turn) => {
+      const urls: string[] = [];
+      let missing = 0;
+      for (const key of turn.photos ?? []) {
+        const obj = bucket ? await bucket.get(key) : null;
+        if (!obj) {
+          missing++;
+          continue;
+        }
+        const bytes = new Uint8Array(await obj.arrayBuffer());
+        urls.push(toDataUrl(bytes, sniffPhoto(bytes) ?? obj.httpMetadata?.contentType ?? "image/jpeg"));
+      }
+      return { ...turn, photos: urls, photosNotShown: (turn.photosNotShown ?? 0) + missing };
+    }),
+  );
+}
+
 function setStatus(conversationId: string, status: string): Promise<unknown> {
   return run(`UPDATE conversations SET status = ? WHERE id = ? AND status != 'human'`, [status, conversationId]);
 }
