@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS mascots (
   -- 'ai'    = the model answers first, a person can take any conversation over
   -- 'human' = the model is never called; every message waits for a person
   mode             TEXT NOT NULL DEFAULT 'ai',
+  -- 1 = visitors may attach photos to a message. Off until the owner turns it
+  -- on: photos can show people and homes, and each one costs more to answer.
+  photos           INTEGER NOT NULL DEFAULT 0,
   -- JSON array of starter questions in the owner's order, each
   -- {"text": "...", "pages": ["/jobs"]}; no pages means every page. A visitor
   -- sees at most three (src/server/questions.ts). Older rows hold plain
@@ -138,6 +141,9 @@ CREATE TABLE IF NOT EXISTS messages (
   -- 'visitor' | 'assistant' (the model) | 'human' (someone on the team)
   role             TEXT NOT NULL,
   body             TEXT NOT NULL,
+  -- JSON array of the keys of the photos a visitor attached, in the app's file
+  -- bucket under photos/<mascot>/<conversation>/ (src/server/photos.ts).
+  photos           TEXT NOT NULL DEFAULT '[]',
   author_name      TEXT,
   -- Salted hash of the sender's address, kept only to rate-limit the next few
   -- minutes of traffic. The address itself is never stored.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aiLabel, widgetConfig, widgetScript, type WidgetConfig, type WidgetSource } from "./widget.js";
+import { fill, widgetText } from "./widget-text.js";
 
 describe("aiLabel", () => {
   it("says it is an AI in the mascot's own language", () => {
@@ -42,6 +43,9 @@ describe("widgetScript", () => {
     launchInk: "#ffffff",
     offsetBottom: 20,
     offsetSide: 20,
+    photos: false,
+    maxPhotos: 3,
+    text: widgetText("nl"),
   };
 
   it("hands the label to the script", () => {
@@ -89,7 +93,19 @@ describe("widgetConfig", () => {
     suggested: "[]",
     mode: "ai",
     locale: "en",
+    photos: false,
   };
+
+  it("writes the widget's own words in the mascot's language", () => {
+    expect(widgetConfig({ ...source, locale: "nl" }, "https://x.test").text.write).toBe("Typ een bericht");
+    expect(widgetConfig({ ...source, locale: "de-AT" }, "https://x.test").text.send).toBe("Nachricht senden");
+    expect(widgetConfig({ ...source, locale: "pt" }, "https://x.test").text.write).toBe("Write a message");
+  });
+
+  it("offers photos only when the source says so", () => {
+    expect(widgetConfig(source, "https://x.test").photos).toBe(false);
+    expect(widgetConfig({ ...source, photos: true }, "https://x.test")).toMatchObject({ photos: true, maxPhotos: 3 });
+  });
 
   it("puts a drawn character on white, and a plain launcher on the brand colour", () => {
     expect(widgetConfig(source, "https://x.test").launchBg).toBe("#ffffff");
@@ -127,5 +143,26 @@ describe("widgetConfig", () => {
       { text: "Jobs?", pages: ["/vacatures"] },
     ]);
     expect(widgetConfig({ ...source, suggested: [] }, "https://x.test").suggested).toHaveLength(3);
+  });
+});
+
+describe("widgetText", () => {
+  const en = widgetText("en");
+  const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+
+  it("has every line in every language, with the same blanks to fill", () => {
+    for (const lang of ["nl", "de", "fr", "es", "it"]) {
+      const t = widgetText(lang);
+      expect(t).not.toBe(en);
+      for (const k of Object.keys(en) as Array<keyof typeof en>) {
+        expect(t[k], `${lang}.${k}`).toBeTruthy();
+        expect(slots(t[k]), `${lang}.${k}`).toEqual(slots(en[k]));
+      }
+    }
+  });
+
+  it("fills the blanks and leaves unknown ones as written", () => {
+    expect(fill(en.chatWith, { name: "Aura" })).toBe("Chat with Aura");
+    expect(fill("{a} {b}", { a: 1 })).toBe("1 {b}");
   });
 });

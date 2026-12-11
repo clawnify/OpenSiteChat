@@ -7,6 +7,7 @@
 import { createRoute, orgId, user, z } from "@clawnify/app";
 import { get, query, run } from "../db.js";
 import { fail, now, ok, OkSchema, paginate, PaginationQuery, uid, type App } from "../env.js";
+import { PHOTO_NAME, photoKeys, photoPrefix, sniffPhoto } from "../photos.js";
 
 const ConversationSchema = z
   .object({
@@ -30,10 +31,18 @@ const MessageSchema = z
     id: z.string(),
     role: z.enum(["visitor", "assistant", "human"]),
     body: z.string(),
+    photos: z.array(z.string()).openapi({
+      description: "Photos the visitor attached, as paths on this app that answer only a member of the org.",
+    }),
     author_name: z.string().nullable(),
     created_at: z.string(),
   })
   .openapi("Message");
+
+/** A stored key as the path the inbox loads it from. */
+function photoPath(conversationId: string, key: string): string {
+  return `/api/conversations/${conversationId}/photos/${key.slice(key.lastIndexOf("/") + 1)}`;
+}
 
 export function registerInbox(app: App) {
   const list = createRoute({
@@ -129,14 +138,55 @@ export function registerInbox(app: App) {
     if (!conversation) return c.json({ error: "No such conversation" }, 404);
 
     const before = c.req.valid("query").before ?? "9999-12-31T23:59:59.999Z";
-    const rows = await query<{ created_at: string }>(
-      `SELECT id, role, body, author_name, created_at
+    const rows = await query<{ created_at: string; photos: string }>(
+      `SELECT id, role, body, photos, author_name, created_at
          FROM messages WHERE conversation_id = ? AND created_at < ?
         ORDER BY created_at DESC LIMIT 50`,
       [id, before],
     );
     await run(`UPDATE conversations SET unread = 0 WHERE id = ? AND org_id = ?`, [id, org]);
-    return c.json({ conversation, messages: rows.reverse() } as never);
+    const messages = rows.reverse().map((r) => ({ ...r, photos: photoKeys(r.photos).map((k) => photoPath(id, k)) }));
+    return c.json({ conversation, messages } as never);
+  });
+
+  // A photo is read through its conversation, so the org check on the
+  // conversation is the only door: the bucket key is never taken from the URL.
+  const photo = createRoute({
+    method: "get",
+    path: "/api/conversations/{id}/photos/{name}",
+    tags: ["Inbox"],
+    summary: "A photo a visitor attached",
+    request: { params: z.object({ id: z.string(), name: z.string() }) },
+    responses: {
+      200: { description: "The photo", content: { "image/jpeg": { schema: z.string() } } },
+      403: fail("No organisation"),
+      404: fail("Not found"),
+    },
+  });
+
+  app.openapi(photo, async (c) => {
+    const org = orgId(c);
+    if (!org) return c.json({ error: "No organisation on this request" }, 403);
+    const { id, name } = c.req.valid("param");
+    if (!PHOTO_NAME.test(name) || !c.env.UPLOADS) return c.json({ error: "No such photo" }, 404);
+    const convo = await get<{ mascot_id: string }>(
+      `SELECT mascot_id FROM conversations WHERE id = ? AND org_id = ?`,
+      [id, org],
+    );
+    if (!convo) return c.json({ error: "No such photo" }, 404);
+    const obj = await c.env.UPLOADS.get(photoPrefix(convo.mascot_id, id) + name);
+    if (!obj) return c.json({ error: "No such photo" }, 404);
+    const bytes = new Uint8Array(await obj.arrayBuffer());
+    // The type comes from the bytes, which were checked on the way in, and the
+    // browser is told not to guess: a stored file is only ever shown as a photo.
+    return new Response(bytes, {
+      headers: {
+        "Content-Type": sniffPhoto(bytes) ?? "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=86400",
+      },
+    }) as never;
   });
 
   const reply = createRoute({
@@ -182,7 +232,7 @@ export function registerInbox(app: App) {
       `UPDATE conversations SET status = 'human', unread = 0, last_message_at = ?, last_message_preview = ? WHERE id = ?`,
       [at, body.slice(0, 160), id],
     );
-    return c.json({ id: messageId, role: "human", body, author_name: author, created_at: at } as never);
+    return c.json({ id: messageId, role: "human", body, photos: [], author_name: author, created_at: at } as never);
   });
 
   const setStatus = createRoute({

@@ -7,6 +7,7 @@
 // before it is sent, the reply is parsed rather than echoed, and the caller
 // decides what to do with a handoff.
 
+import { keepRecentPhotos, MAX_PHOTOS_IN_PROMPT } from "./photos.js";
 
 /** Fast and cheap, because this answers a stranger's first question, not a
  *  research task. Overridable per install with MASCOT_MODEL. */
@@ -18,7 +19,7 @@ const DEFAULT_MODEL = "anthropic/claude-haiku-4.5";
 const MAX_CONTEXT_CHARS = 24_000;
 
 /** Turns of history the model sees. A website chat is short by nature. */
-const MAX_HISTORY = 12;
+export const MAX_HISTORY = 12;
 
 export interface MascotPersona {
   name: string;
@@ -31,6 +32,23 @@ export interface MascotPersona {
 export interface Turn {
   role: "visitor" | "assistant" | "human";
   body: string;
+  /** Photos the visitor attached, as data URLs. */
+  photos?: string[];
+  /** Photos this turn had that the model is no longer shown (keepRecentPhotos). */
+  photosNotShown?: number;
+}
+
+/** What the model reads for one turn: its text, and a visitor's photos as
+ *  images beside it. */
+export function turnContent(t: Turn): string | Array<Record<string, unknown>> {
+  const left = t.photosNotShown ?? 0;
+  const note = left ? `[${left === 1 ? "A photo" : `${left} photos`} sent here earlier, no longer shown.]` : "";
+  const text = [t.body, note].filter(Boolean).join("\n");
+  if (t.role !== "visitor" || !t.photos?.length) return text || "[A photo, no longer shown.]";
+  return [
+    ...(text ? [{ type: "text", text }] : []),
+    ...t.photos.map((url) => ({ type: "image_url", image_url: { url } })),
+  ];
 }
 
 export interface Answer {
@@ -79,6 +97,7 @@ export function systemPrompt(persona: MascotPersona, context: string): string {
     "- If the answer is not in the material, say plainly that you do not know and set handoff to true. Never guess, and never fill a gap with something that sounds right.",
     "- Never state a price, a delivery time, a legal position or a promise that is not written in the material.",
     "- Two to four sentences. This is a chat box on a web page, not a document.",
+    "- A visitor may send photos. Say what you can see and answer from the material; do not diagnose a cause, a size or a cost a photo cannot show. When it needs someone to look properly, set handoff.",
     `- Reply in the language the visitor writes in. Default to ${persona.locale}.`,
     "- Set handoff to true whenever the visitor asks for a human, sounds unhappy, or raises anything about money, contracts or a complaint.",
     `- ${booking}`,
@@ -106,12 +125,12 @@ export async function answer(
 
   const messages = [
     { role: "system", content: systemPrompt(persona, context) },
-    ...history.slice(-MAX_HISTORY).map((t) => ({
+    ...keepRecentPhotos(history.slice(-MAX_HISTORY), MAX_PHOTOS_IN_PROMPT).map((t) => ({
       // A reply typed by a colleague is still the assistant's side of the
       // conversation as far as the model is concerned: it has to read what was
       // already promised, or it contradicts its own team.
       role: t.role === "visitor" ? "user" : "assistant",
-      content: t.body,
+      content: turnContent(t),
     })),
   ];
 

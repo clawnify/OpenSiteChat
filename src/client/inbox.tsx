@@ -188,13 +188,29 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
                   {m.role !== "visitor" && m.author_name && (
                     <p className="mb-0.5 text-right text-xs text-faint">{m.author_name}</p>
                   )}
-                  <p
-                    className={`max-w-[34rem] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
-                      m.role === "visitor" ? "bg-surface shadow-[inset_0_0_0_1px_var(--border)]" : "bg-primary text-on-primary"
-                    }`}
-                  >
-                    {m.body}
-                  </p>
+                  {m.photos?.length > 0 && (
+                    <div className="mb-1 flex flex-wrap gap-1.5">
+                      {m.photos.map((src, i) => (
+                        <a key={src} href={src} target="_blank" rel="noopener" className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2">
+                          <img
+                            src={src}
+                            alt={`Photo ${i + 1} from the visitor`}
+                            loading="lazy"
+                            className="size-28 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {m.body && (
+                    <p
+                      className={`max-w-[34rem] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
+                        m.role === "visitor" ? "bg-surface shadow-[inset_0_0_0_1px_var(--border)]" : "bg-primary text-on-primary"
+                      }`}
+                    >
+                      {m.body}
+                    </p>
+                  )}
                 </div>
               ))}
               <div ref={bottom} />

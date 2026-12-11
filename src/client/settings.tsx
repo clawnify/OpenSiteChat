@@ -142,11 +142,18 @@ export function Settings({
   const draft: MascotWrite = { ...form, suggested: fromRows(questionRows), allowed_origins: origins };
   const draftKey = JSON.stringify(draft);
   const [previewConfig, setPreviewConfig] = useState<Record<string, unknown> | null>(null);
+  // Known only from a preview asked for with photos on: the server offers the
+  // button only when the install has its file bucket.
+  const [noStorage, setNoStorage] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => {
+      const asked = JSON.parse(draftKey) as MascotWrite;
       api
-        .previewWidget(mascot.id, JSON.parse(draftKey) as MascotWrite)
-        .then(setPreviewConfig)
+        .previewWidget(mascot.id, asked)
+        .then((config) => {
+          setPreviewConfig(config);
+          if (asked.photos) setNoStorage(config.photos === false);
+        })
         .catch(() => {
           // A half-typed value the server refuses (a colour, a number) leaves
           // the preview on the last good state, which is what it should show.
@@ -415,6 +422,20 @@ export function Settings({
               value={form.booking_url ?? ""}
               onChange={(e) => set("booking_url", e.target.value || null)}
             />
+          </Field>
+          <Field
+            label="Photos"
+            hint="A visitor can add up to 3 photos to a message, such as the broken part or the room. The assistant describes what it sees and passes anything that needs a proper look to you. Photos can show people and homes, and each one costs more to answer, so this starts off."
+          >
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={form.photos} onChange={(e) => set("photos", e.target.checked)} />
+              Visitors can send photos
+            </label>
+            {form.photos && noStorage && (
+              <p className="mt-2 text-sm text-muted">
+                This app has no file storage yet, so the photo button stays hidden until its next update adds it.
+              </p>
+            )}
           </Field>
           {form.mode === "ai" && (
             <Field label="House rules" hint="Anything it should always or never say. Added to every answer it writes.">

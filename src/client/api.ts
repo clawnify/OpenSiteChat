@@ -40,6 +40,8 @@ export interface Mascot {
   greeting: string;
   tagline: string;
   mode: Mode;
+  /** Visitors may attach photos to a message. */
+  photos: boolean;
   /** Starter questions in the owner's order. Pages empty means every page. */
   suggested: Array<{ text: string; pages: string[] }>;
   booking_url: string | null;
@@ -80,6 +82,8 @@ export interface Message {
   id: string;
   role: "visitor" | "assistant" | "human";
   body: string;
+  /** Paths on this app to the photos a visitor attached. */
+  photos: string[];
   author_name: string | null;
   created_at: string;
 }

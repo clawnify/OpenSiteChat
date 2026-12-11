@@ -22,6 +22,7 @@ export interface MascotRow {
   greeting: string;
   tagline: string;
   mode: string;
+  photos: number;
   suggested: string;
   booking_url: string | null;
   handoff_message: string;
@@ -41,7 +42,7 @@ export interface ConversationRow {
 
 const MASCOT_COLUMNS = `id, org_id, key, name, avatar_url, accent, accent2, character_shape,
        character_eyes, character_svg, launcher_bg, offset_bottom, offset_side, greeting, tagline, mode,
-       suggested, booking_url, handoff_message, allowed_origins, ai_instructions,
+       photos, suggested, booking_url, handoff_message, allowed_origins, ai_instructions,
        daily_reply_cap, locale`;
 
 /** The public lookup. The key is the tenant: nothing else on a visitor request
@@ -70,6 +71,8 @@ export function handoffLine(m: MascotRow): string {
 }
 
 /** The saved mascot in the shape widgetConfig reads. */
-export function widgetSource(m: MascotRow): WidgetSource {
-  return { ...m, character_eyes: m.character_eyes === 1 };
+/** `storage` is whether this install has its file bucket: without one the
+ *  widget offers no photo button, whatever the setting says. */
+export function widgetSource(m: MascotRow, storage: boolean): WidgetSource {
+  return { ...m, character_eyes: m.character_eyes === 1, photos: m.photos === 1 && storage };
 }

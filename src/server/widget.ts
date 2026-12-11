@@ -10,6 +10,8 @@
 // The app's own screens follow the design system; this is their website.
 
 import { pickQuestions, questionsFor, SHOWN, type Question } from "./questions.js";
+import { MAX_PHOTOS_PER_MESSAGE } from "./photos.js";
+import { widgetText, type WidgetText } from "./widget-text.js";
 import { characterSvg, contrastOn, hasCharacter } from "./character.js";
 
 export interface WidgetConfig {
@@ -42,6 +44,11 @@ export interface WidgetConfig {
   /** CSS pixels from the bottom and right edges of the window. */
   offsetBottom: number;
   offsetSide: number;
+  /** Whether a visitor can attach photos, and how many to one message. */
+  photos: boolean;
+  maxPhotos: number;
+  /** The widget's own words in the mascot's language (widget-text.ts). */
+  text: WidgetText;
 }
 
 /** A mascot as the widget needs it, whether saved or a draft being edited. */
@@ -64,6 +71,8 @@ export interface WidgetSource {
   suggested: unknown;
   mode: string;
   locale: string;
+  /** Photos are on and this install has somewhere to keep them. */
+  photos: boolean;
 }
 
 /** Keeps a launcher on screen whatever was stored. */
@@ -112,6 +121,9 @@ export function widgetConfig(m: WidgetSource, origin: string): WidgetConfig {
     launchInk: contrastOn(launchBg),
     offsetBottom: offset(m.offset_bottom),
     offsetSide: offset(m.offset_side),
+    photos: m.photos,
+    maxPhotos: MAX_PHOTOS_PER_MESSAGE,
+    text: widgetText(m.locale),
   };
 }
 
@@ -177,6 +189,8 @@ const SCRIPT = String.raw`(function () {
   // poll that was already on its way when the server wrote it. Both carry the
   // message's id, so the second is the same message and add() skips it.
   var shown = {};
+  /** Photos picked for the next message, already shrunk: { url } each. */
+  var pending = [];
 
   try {
     var saved = PREVIEW ? null : JSON.parse(localStorage.getItem(STORE) || "null");
@@ -238,6 +252,25 @@ const SCRIPT = String.raw`(function () {
     ".bar button{border:0;background:var(--accent);color:var(--ink);border-radius:10px;width:38px;height:38px;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center}",
     ".bar button:disabled{opacity:.5;cursor:default}",
     ".bar svg{width:17px;height:17px}",
+    // ── photos ──────────────────────────────────────────────────────────
+    // The photo button is quieter than Send: an outline, so the one filled
+    // button in the bar is still the one that sends.
+    ".bar .pic{background:#fff;color:#52525b;border:1px solid #e4e4e7}",
+    ".bar .pic:hover{color:var(--accent);border-color:var(--accent)}",
+    ".bar .pic:focus-visible,.bar button[type=submit]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}",
+    ".bar .pic[hidden],.tray[hidden],.pnote[hidden]{display:none}",
+    ".tray{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0;background:#fff;border-top:1px solid #e4e4e7}",
+    ".tray:not([hidden]) + .bar{border-top:0}",
+    ".ph{position:relative;width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid #e4e4e7;flex:none}",
+    ".ph img{width:100%;height:100%;object-fit:cover;display:block}",
+    // 24px is the smallest target WCAG 2.2 accepts (2.5.8).
+    ".ph button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:9999px;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:15px;line-height:1;cursor:pointer;padding:0}",
+    ".ph button:focus-visible{outline:2px solid #fff;outline-offset:-2px}",
+    ".pnote{width:100%;margin:0;font-size:12px;line-height:1.35;color:#b45309}",
+    ".msg .pics{display:flex;flex-wrap:wrap;gap:4px}",
+    ".msg .pics img{width:80px;height:80px;object-fit:cover;border-radius:10px;display:block}",
+    ".msg .pics + span{display:block;margin-top:6px}",
+    ".msg.pic-only{padding:4px}",
     ".dots{display:flex;gap:3px;align-self:flex-start;padding:10px 12px;background:#fff;border:1px solid #e4e4e7;border-radius:14px}",
     ".dots i{width:5px;height:5px;border-radius:9999px;background:#a1a1aa;animation:b 1.2s infinite}",
     ".dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}",
@@ -304,12 +337,16 @@ const SCRIPT = String.raw`(function () {
     '<div class="panel" role="dialog">' +
       '<div class="head"><div class="av"></div>' +
         '<div><h2></h2><p class="tag"></p></div>' +
-        '<button type="button" data-close aria-label="Close chat">&times;</button></div>' +
+        '<button type="button" data-close>&times;</button></div>' +
       '<div class="log" role="log" aria-live="polite"></div>' +
       '<div class="chips"></div>' +
-      '<form class="ask" hidden><input type="email" placeholder="Your email" aria-label="Your email" /><button type="submit">Send</button></form>' +
-      '<form class="bar"><textarea rows="1" placeholder="Write a message" aria-label="Write a message"></textarea>' +
-        '<button type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/></svg></button></form>' +
+      '<form class="ask" hidden><input type="email" /><button type="submit"></button></form>' +
+      '<div class="tray" hidden><p class="pnote" role="status" hidden></p></div>' +
+      '<form class="bar">' +
+        '<button type="button" class="pic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></button>' +
+        '<input type="file" accept="image/*" multiple hidden />' +
+        '<textarea rows="1"></textarea>' +
+        '<button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/></svg></button></form>' +
       '<p class="foot">Powered by <a href="https://clawnify.com" target="_blank" rel="noopener">Clawnify</a></p>' +
     "</div>" +
     '<button class="launch" type="button"></button>';
@@ -337,9 +374,30 @@ const SCRIPT = String.raw`(function () {
     tag.hidden = !CFG.tagline;
     var launch = root.querySelector(".launch");
     launch.innerHTML = CFG.charLaunch || avatar || bubbleSvg;
-    launch.setAttribute("aria-label", "Chat with " + CFG.name);
-    root.querySelector(".panel").setAttribute("aria-label", "Chat with " + CFG.name);
+    launch.setAttribute("aria-label", fill(T("chatWith"), { name: CFG.name }));
+    root.querySelector(".panel").setAttribute("aria-label", fill(T("chatWith"), { name: CFG.name }));
+    // The widget's own words, in the mascot's language. Written here rather
+    // than in the frame so a preview follows a change of language.
+    root.querySelector("[data-close]").setAttribute("aria-label", T("close"));
+    var mail = root.querySelector(".ask input");
+    mail.placeholder = T("email");
+    mail.setAttribute("aria-label", T("email"));
+    root.querySelector(".ask button").textContent = T("emailSend");
+    var box = root.querySelector(".bar textarea");
+    box.placeholder = T("write");
+    box.setAttribute("aria-label", T("write"));
+    root.querySelector(".bar button[type=submit]").setAttribute("aria-label", T("send"));
+    var pic = root.querySelector(".bar .pic");
+    pic.setAttribute("aria-label", T("addPhoto"));
+    pic.title = T("addPhoto");
+    pic.hidden = !CFG.photos;
+    if (!CFG.photos && pending.length) { pending = []; drawTray(); }
     setState(current);
+  }
+
+  function T(k) { return (CFG.text && CFG.text[k]) || ""; }
+  function fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function (all, k) { return k in values ? String(values[k]) : all; });
   }
 
   // Every character instance moves together: the launcher and the header are
@@ -363,7 +421,11 @@ const SCRIPT = String.raw`(function () {
   var chips = root.querySelector(".chips");
   var bar = root.querySelector(".bar");
   var field = root.querySelector(".bar textarea");
-  var send = root.querySelector(".bar button");
+  var send = root.querySelector(".bar button[type=submit]");
+  var pic = root.querySelector(".bar .pic");
+  var picker = root.querySelector(".bar input[type=file]");
+  var tray = root.querySelector(".tray");
+  var pnote = root.querySelector(".pnote");
   var ask = root.querySelector(".ask");
   var askField = root.querySelector(".ask input");
 
@@ -395,6 +457,21 @@ const SCRIPT = String.raw`(function () {
   field.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); say(field.value); }
   });
+  pic.addEventListener("click", function () { picker.click(); });
+  picker.addEventListener("change", function () {
+    takePhotos(picker.files);
+    picker.value = "";
+  });
+  // A screenshot pasted into the message box is a photo too.
+  field.addEventListener("paste", function (e) {
+    if (!CFG.photos || !e.clipboardData) return;
+    var files = [];
+    for (var i = 0; i < e.clipboardData.items.length; i++) {
+      var it = e.clipboardData.items[i];
+      if (it.kind === "file" && /^image\//.test(it.type)) files.push(it.getAsFile());
+    }
+    if (files.length) { e.preventDefault(); takePhotos(files); }
+  });
   ask.addEventListener("submit", function (e) {
     e.preventDefault();
     var email = askField.value.trim();
@@ -403,7 +480,7 @@ const SCRIPT = String.raw`(function () {
     post("/api/public/contact", { key: CFG.key, conversation: state.convo, token: state.token, email: email });
     ask.hidden = true;
     state.asked = true;
-    add({ role: "assistant", body: "Thank you. Someone will come back to you at " + email + ".", author_name: CFG.name });
+    add({ role: "assistant", body: fill(T("thanks"), { email: email }), author_name: CFG.name });
   });
 
   function toggle() {
@@ -449,7 +526,22 @@ const SCRIPT = String.raw`(function () {
     }
     var el = document.createElement("div");
     el.className = "msg " + (m.role === "visitor" ? "me" : "them");
-    el.textContent = m.body;
+    if (m.photos && m.photos.length) {
+      var pics = document.createElement("div");
+      pics.className = "pics";
+      m.photos.forEach(function (url) {
+        var img = document.createElement("img");
+        img.src = url;
+        img.alt = T("photo");
+        pics.appendChild(img);
+      });
+      el.appendChild(pics);
+      if (m.body) {
+        var words = document.createElement("span");
+        words.textContent = m.body;
+        el.appendChild(words);
+      } else el.className += " pic-only";
+    } else el.textContent = m.body;
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
     if (m.created_at && m.created_at > state.last) { state.last = m.created_at; remember(); }
@@ -485,17 +577,28 @@ const SCRIPT = String.raw`(function () {
 
   function say(text) {
     text = (text || "").trim();
-    if (!text || state.busy) return;
+    if ((!text && !pending.length) || state.busy) return;
+    var photos = pending.map(function (p) { return p.url; });
+    pending = [];
+    notice("");
+    drawTray();
     chips.innerHTML = "";
     field.value = "";
-    add({ role: "visitor", body: text });
+    add({ role: "visitor", body: text, photos: photos });
     state.busy = true;
     send.disabled = true;
     setState("think");
     thinking(true);
-    turns.push({ role: "visitor", body: text });
+    turns.push({ role: "visitor", body: text, photos: photos });
     var request = PREVIEW
-      ? post("/api/preview/chat", { mascot_id: CFG.mascotId, messages: turns.slice(-30) })
+      ? post("/api/preview/chat", {
+          mascot_id: CFG.mascotId,
+          // The tab sends the whole transcript every turn, so only the newest
+          // message carries its photos; the route refuses more than a few.
+          messages: turns.slice(-30).map(function (t, i, all) {
+            return i === all.length - 1 || !t.photos ? t : { role: t.role, body: t.body };
+          }),
+        })
           .then(function (data) {
             // Shaped into the public route's envelope so everything downstream
             // stays one code path.
@@ -510,6 +613,7 @@ const SCRIPT = String.raw`(function () {
           })
       : post("/api/public/chat", {
           key: CFG.key, conversationId: state.convo, token: state.token, message: text, pageUrl: location.href,
+          photos: photos,
         });
 
     request
@@ -535,7 +639,7 @@ const SCRIPT = String.raw`(function () {
         // poll asks only for what came after these replies.
         startPolling();
         if (!replies.length && data.status !== "ai") {
-          receipt("Sent. Someone will reply here.");
+          receipt(T("sent"));
         }
         if (data.status !== "ai" && !state.asked) {
           ask.hidden = false;
@@ -547,7 +651,7 @@ const SCRIPT = String.raw`(function () {
       .catch(function () {
         thinking(false);
         setState("block");
-        add({ role: "assistant", body: "Something went wrong on our side. Please try again.", author_name: CFG.name });
+        add({ role: "assistant", body: T("failed"), author_name: CFG.name });
       })
       .then(function () { state.busy = false; send.disabled = false; field.focus(); });
   }
@@ -587,6 +691,78 @@ const SCRIPT = String.raw`(function () {
         if (state.open) setTimeout(poll, 6000);
         else polling = false;
       });
+  }
+
+  // Photos are shrunk here, before they leave the visitor's device: a phone
+  // photo is several megabytes and the model reads nothing past this size.
+  // Redrawing on a canvas also leaves behind what the file carried besides the
+  // picture, such as where it was taken.
+  function takePhotos(list) {
+    var files = Array.prototype.slice.call(list || []);
+    var room = (CFG.maxPhotos || 3) - pending.length;
+    notice("");
+    if (files.length > room) notice(fill(T("tooManyPhotos"), { n: CFG.maxPhotos || 3 }));
+    files.slice(0, Math.max(0, room)).forEach(function (file) {
+      shrink(file).then(function (r) {
+        if (r.error) { notice(T(r.error)); return; }
+        if (pending.length >= (CFG.maxPhotos || 3)) return;
+        pending.push({ url: r.url });
+        drawTray();
+      });
+    });
+  }
+
+  function shrink(file) {
+    return new Promise(function (done) {
+      if (file.type && !/^image\//.test(file.type)) return done({ error: "photoType" });
+      var src = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(src);
+        var scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        var g = c.getContext("2d");
+        // White under a transparent PNG, which a JPEG would otherwise fill black.
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        try { done({ url: c.toDataURL("image/jpeg", 0.8) }); } catch (e) { done({ error: "photoUnreadable" }); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(src); done({ error: "photoUnreadable" }); };
+      img.src = src;
+    });
+  }
+
+  function drawTray() {
+    tray.querySelectorAll(".ph").forEach(function (el) { el.remove(); });
+    pending.forEach(function (p, i) {
+      var el = document.createElement("span");
+      el.className = "ph";
+      var img = document.createElement("img");
+      img.src = p.url;
+      img.alt = T("photo");
+      var x = document.createElement("button");
+      x.type = "button";
+      x.innerHTML = "&times;";
+      x.setAttribute("aria-label", T("removePhoto"));
+      x.addEventListener("click", function () {
+        pending.splice(i, 1);
+        drawTray();
+        field.focus();
+      });
+      el.appendChild(img);
+      el.appendChild(x);
+      tray.insertBefore(el, pnote);
+    });
+    tray.hidden = !pending.length && pnote.hidden;
+  }
+
+  function notice(text) {
+    pnote.textContent = text;
+    pnote.hidden = !text;
+    tray.hidden = !pending.length && !text;
   }
 
   function post(path, body) {

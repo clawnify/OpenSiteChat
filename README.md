@@ -47,6 +47,16 @@ Two modes, one setting:
 - **Says it is an AI.** Every line the assistant writes is marked "AI assistant"
   in the widget's language, from the opening line, as the EU AI Act requires.
   Replies you type yourself are not. There is no setting that removes it.
+- **Photos, when you want them.** Turn them on and a visitor can add up to
+  three photos to a message, such as the broken part or the room. They are
+  shrunk on the visitor's phone first, which also drops the location the camera
+  wrote into the file. The assistant describes what it sees and passes anything
+  that needs a proper look to you, and the photos sit in the conversation for
+  you to open. They are kept in the app's own file storage and shown only to
+  your team. Off by default.
+- **In the visitor's language.** The widget's own words (the message box, the
+  buttons, its notices) follow the assistant's language: English, Dutch,
+  German, French, Spanish or Italian.
 - **Who was asking.** Names and emails land on the conversation, so a good
   question becomes a lead rather than a log line.
 - **Your character, not ours.** Name, picture, colour, opening line and house
@@ -102,6 +112,12 @@ Everything is on the Settings screen. Two worth knowing about:
   day. Past it the widget keeps working and takes messages instead.
 - **House rules.** Added to every answer it writes. Use it for the things you
   would tell a new hire on their first morning.
+- **Photos.** Under Who answers. Each photo costs more to answer than a line of
+  text, and photos can show people and homes, so think about who visits before
+  you turn it on. A visitor can send 3 per message and 10 per conversation, and
+  one assistant takes 200 a day across all conversations. The model looks at
+  the 4 most recent in a conversation. Deleting the assistant deletes its
+  photos.
 
 ## Licence
 

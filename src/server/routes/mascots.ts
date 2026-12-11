@@ -9,6 +9,7 @@ import { CUSTOM, SHAPE_KEYS } from "../character.js";
 import { MAX_FACE_BYTES, sanitizeFace } from "../svg.js";
 import { MAX_OFFSET } from "../widget.js";
 import { wildcardProblem } from "../perimeter.js";
+import { deletePhotos, photoPrefix } from "../photos.js";
 import { MAX_PAGES_PER_QUESTION, MAX_QUESTION_CHARS, MAX_QUESTIONS, parseQuestions } from "../questions.js";
 
 const MascotSchema = z
@@ -28,6 +29,9 @@ const MascotSchema = z
     greeting: z.string(),
     tagline: z.string(),
     mode: z.enum(["ai", "human"]),
+    photos: z.boolean().openapi({
+      description: "Visitors may attach photos to a message. Off by default; takes effect once the install has its file bucket.",
+    }),
     suggested: z.array(z.object({ text: z.string(), pages: z.array(z.string()) })).openapi({
       description:
         "Starter questions in the owner's order. A visitor sees at most three: those whose pages match the page they are on, then those with no pages, which show everywhere.",
@@ -61,6 +65,7 @@ export const WriteSchema = z.object({
   offset_side: z.number().int().min(0).max(MAX_OFFSET).default(20),
   avatar_url: z.string().max(500).nullish(),
   mode: z.enum(["ai", "human"]).default("ai"),
+  photos: z.boolean().default(false),
   // A plain string is a question for every page, the shape this had before
   // questions could belong to pages; clean() turns both into objects.
   suggested: z
@@ -120,6 +125,7 @@ interface Row {
   greeting: string;
   tagline: string;
   mode: string;
+  photos: number;
   suggested: string;
   booking_url: string | null;
   handoff_message: string;
@@ -132,7 +138,7 @@ interface Row {
 
 const COLUMNS = `id, key, name, avatar_url, accent, accent2, character_shape, character_eyes,
        character_svg, launcher_bg, offset_bottom, offset_side,
-       greeting, tagline, mode, suggested, booking_url,
+       greeting, tagline, mode, photos, suggested, booking_url,
        handoff_message, allowed_origins, ai_instructions, daily_reply_cap, locale, created_at`;
 
 function shape(r: Row) {
@@ -144,7 +150,7 @@ function shape(r: Row) {
       return [];
     }
   };
-  return { ...r, suggested: parseQuestions(r.suggested), allowed_origins: list(r.allowed_origins), character_eyes: r.character_eyes === 1 };
+  return { ...r, suggested: parseQuestions(r.suggested), allowed_origins: list(r.allowed_origins), character_eyes: r.character_eyes === 1, photos: r.photos === 1 };
 }
 
 export function registerMascots(app: App) {
@@ -192,14 +198,14 @@ export function registerMascots(app: App) {
     const at = now();
     await run(
       `INSERT INTO mascots (id, org_id, key, name, avatar_url, accent, accent2, character_shape,
-                            character_eyes, character_svg, launcher_bg, offset_bottom, offset_side, greeting, tagline, mode, suggested,
+                            character_eyes, character_svg, launcher_bg, offset_bottom, offset_side, greeting, tagline, mode, photos, suggested,
                             booking_url, handoff_message, allowed_origins, ai_instructions, daily_reply_cap,
                             locale, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id, org, publicKey(), b.name, b.avatar_url ?? null, b.accent, b.accent2 ?? null, b.character_shape,
         b.character_eyes ? 1 : 0, b.character_svg, b.launcher_bg ?? null, b.offset_bottom, b.offset_side,
-        b.greeting, b.tagline, b.mode, JSON.stringify(b.suggested), b.booking_url ?? null, b.handoff_message,
+        b.greeting, b.tagline, b.mode, b.photos ? 1 : 0, JSON.stringify(b.suggested), b.booking_url ?? null, b.handoff_message,
         JSON.stringify(b.allowed_origins), b.ai_instructions, b.daily_reply_cap, b.locale, at, at,
       ],
     );
@@ -243,13 +249,13 @@ export function registerMascots(app: App) {
     const changed = await run(
       `UPDATE mascots SET name = ?, avatar_url = ?, accent = ?, accent2 = ?, character_shape = ?,
               character_eyes = ?, character_svg = ?, launcher_bg = ?, offset_bottom = ?, offset_side = ?, greeting = ?, tagline = ?, mode = ?,
-              suggested = ?, booking_url = ?, handoff_message = ?, allowed_origins = ?, ai_instructions = ?,
+              photos = ?, suggested = ?, booking_url = ?, handoff_message = ?, allowed_origins = ?, ai_instructions = ?,
               daily_reply_cap = ?, locale = ?, updated_at = ?
         WHERE id = ? AND org_id = ?`,
       [
         b.name, b.avatar_url ?? null, b.accent, b.accent2 ?? null, b.character_shape,
         b.character_eyes ? 1 : 0, b.character_svg, b.launcher_bg ?? null, b.offset_bottom, b.offset_side,
-        b.greeting, b.tagline, b.mode, JSON.stringify(b.suggested),
+        b.greeting, b.tagline, b.mode, b.photos ? 1 : 0, JSON.stringify(b.suggested),
         b.booking_url ?? null, b.handoff_message, JSON.stringify(b.allowed_origins), b.ai_instructions,
         b.daily_reply_cap, b.locale, now(), id, org,
       ],
@@ -273,6 +279,10 @@ export function registerMascots(app: App) {
     const org = orgId(c);
     if (!org) return c.json({ error: "No organisation on this request" }, 403);
     const id = c.req.valid("param").id;
+    // Photos first, and only for a mascot of this org: the bucket is keyed by
+    // mascot id alone. A failure here leaves the rows, so a retry finds them.
+    const mine = await get(`SELECT id FROM mascots WHERE id = ? AND org_id = ?`, [id, org]);
+    if (mine) await deletePhotos(c.env.UPLOADS, photoPrefix(id));
     // Ordered so a failure part-way through never leaves messages pointing at a
     // conversation that is gone: the rows the widget reads die last.
     await run(`DELETE FROM messages WHERE mascot_id = ? AND org_id = ?`, [id, org]);
