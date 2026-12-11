@@ -173,6 +173,10 @@ const SCRIPT = String.raw`(function () {
   var state = { open: false, convo: null, token: null, status: "ai", last: "", busy: false, asked: false };
   /** Preview holds its own transcript, because the server keeps none. */
   var turns = [];
+  // A reply can arrive twice: in the answer to the visitor's message, and in a
+  // poll that was already on its way when the server wrote it. Both carry the
+  // message's id, so the second is the same message and add() skips it.
+  var shown = {};
 
   try {
     var saved = PREVIEW ? null : JSON.parse(localStorage.getItem(STORE) || "null");
@@ -431,6 +435,10 @@ const SCRIPT = String.raw`(function () {
   }
 
   function add(m) {
+    if (m.id) {
+      if (shown[m.id]) return;
+      shown[m.id] = true;
+    }
     // Only the assistant's own lines carry the AI label; "human" is a colleague.
     var label = m.role === "assistant" && CFG.aiLabel ? CFG.aiLabel : "";
     if (m.role !== "visitor" && (m.author_name || label)) {
