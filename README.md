@@ -49,11 +49,14 @@ Two modes, one setting:
   Replies you type yourself are not. There is no setting that removes it.
 - **Who was asking.** Names and emails land on the conversation, so a good
   question becomes a lead rather than a log line.
-- **Your character, not ours.** Name, picture, colour, opening line, starter
-  questions and house rules. Pick a drawn face, or describe one and add your
+- **Your character, not ours.** Name, picture, colour, opening line and house
+  rules. Starter questions can belong to pages of your site: a visitor sees up
+  to three, the ones for the page they are on first, in the order you drag
+  them into. Pick a drawn face, or describe one and add your
   logo to have it drawn for you. Set the button's colour and where it sits on
   the page, and watch the preview change as you edit.
-- **Limits that hold.** A copied snippet is useless on a site you did not allow,
+- **Limits that hold.** A copied snippet is useless on a site you did not allow
+  (`*.acme.com` allows a domain with all its subdomains),
   one address cannot flood it, and a per-day ceiling means the worst case is a
   quiet mascot rather than a surprise bill.
 

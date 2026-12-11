@@ -8,6 +8,8 @@ import { fail, now, ok, OkSchema, paginate, PaginationQuery, publicKey, uid, typ
 import { CUSTOM, SHAPE_KEYS } from "../character.js";
 import { MAX_FACE_BYTES, sanitizeFace } from "../svg.js";
 import { MAX_OFFSET } from "../widget.js";
+import { wildcardProblem } from "../perimeter.js";
+import { MAX_PAGES_PER_QUESTION, MAX_QUESTION_CHARS, MAX_QUESTIONS, parseQuestions } from "../questions.js";
 
 const MascotSchema = z
   .object({
@@ -26,7 +28,10 @@ const MascotSchema = z
     greeting: z.string(),
     tagline: z.string(),
     mode: z.enum(["ai", "human"]),
-    suggested: z.array(z.string()),
+    suggested: z.array(z.object({ text: z.string(), pages: z.array(z.string()) })).openapi({
+      description:
+        "Starter questions in the owner's order. A visitor sees at most three: those whose pages match the page they are on, then those with no pages, which show everywhere.",
+    }),
     booking_url: z.string().nullable(),
     handoff_message: z.string(),
     allowed_origins: z.array(z.string()),
@@ -56,10 +61,31 @@ export const WriteSchema = z.object({
   offset_side: z.number().int().min(0).max(MAX_OFFSET).default(20),
   avatar_url: z.string().max(500).nullish(),
   mode: z.enum(["ai", "human"]).default("ai"),
-  suggested: z.array(z.string().max(120)).max(6).default([]),
+  // A plain string is a question for every page, the shape this had before
+  // questions could belong to pages; clean() turns both into objects.
+  suggested: z
+    .array(
+      z.union([
+        z.string().max(MAX_QUESTION_CHARS),
+        z.object({
+          text: z.string().max(MAX_QUESTION_CHARS),
+          pages: z.array(z.string().max(500)).max(MAX_PAGES_PER_QUESTION).default([]),
+        }),
+      ]),
+    )
+    .max(MAX_QUESTIONS)
+    .default([]),
   booking_url: z.string().max(500).nullish(),
   handoff_message: z.string().max(400).default(""),
-  allowed_origins: z.array(z.string().max(253)).max(20).default([]),
+  allowed_origins: z
+    .array(
+      z.string().max(253).superRefine((entry, ctx) => {
+        const problem = wildcardProblem(entry);
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+      }),
+    )
+    .max(20)
+    .default([]),
   ai_instructions: z.string().max(4000).default(""),
   daily_reply_cap: z.number().int().min(0).max(100000).default(200),
   locale: z.string().max(12).default("en"),
@@ -75,7 +101,7 @@ export type MascotWrite = z.infer<typeof WriteSchema>;
 export function clean(b: MascotWrite): MascotWrite {
   const character_svg = b.character_svg ? sanitizeFace(b.character_svg) : "";
   const character_shape = b.character_shape === CUSTOM && !character_svg ? "" : b.character_shape;
-  return { ...b, character_svg, character_shape };
+  return { ...b, character_svg, character_shape, suggested: parseQuestions(b.suggested) };
 }
 
 interface Row {
@@ -118,7 +144,7 @@ function shape(r: Row) {
       return [];
     }
   };
-  return { ...r, suggested: list(r.suggested), allowed_origins: list(r.allowed_origins), character_eyes: r.character_eyes === 1 };
+  return { ...r, suggested: parseQuestions(r.suggested), allowed_origins: list(r.allowed_origins), character_eyes: r.character_eyes === 1 };
 }
 
 export function registerMascots(app: App) {

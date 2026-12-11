@@ -7,8 +7,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error || `${res.status} ${res.statusText}`);
+    // Routes answer { error: "..." }; a request the schema refused answers
+    // { error: { issues: [{ message }] } }, whose first message says what to fix.
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string | { issues?: Array<{ message?: string }> };
+    };
+    const message = typeof body.error === "string" ? body.error : body.error?.issues?.[0]?.message;
+    throw new Error(message || `${res.status} ${res.statusText}`);
   }
   return (await res.json()) as T;
 }
@@ -35,7 +40,8 @@ export interface Mascot {
   greeting: string;
   tagline: string;
   mode: Mode;
-  suggested: string[];
+  /** Starter questions in the owner's order. Pages empty means every page. */
+  suggested: Array<{ text: string; pages: string[] }>;
   booking_url: string | null;
   handoff_message: string;
   allowed_origins: string[];

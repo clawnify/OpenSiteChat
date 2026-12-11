@@ -75,8 +75,11 @@ POST /api/mascots/{id}/sources   { "kind": "text", "title": "â€¦", "content": "â
   page answered 404", "That address is not a web page". Pass it to the owner,
   they typed the address.
 - The widget answering "This assistant is not available on this site" is the
-  origin allowlist, every time. Compare the site's real domain with
-  `allowed_origins`.
+  origin allowlist, every time. Compare the site's real host with
+  `allowed_origins`: an entry covers that host and its `www.` only, so
+  `acme.com` does not cover `shop.acme.com`. `*.acme.com` covers a domain and
+  every subdomain; a wildcard on a shared host such as `*.myclawnify.com` is
+  refused, because it would cover other customers. Add the owner's own address.
 - A visitor getting the handoff line for everything, with no error anywhere,
   means `sources` is empty. The mascot is behaving correctly and knows nothing.
 

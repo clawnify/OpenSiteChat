@@ -53,7 +53,10 @@ CREATE TABLE IF NOT EXISTS mascots (
   -- 'ai'    = the model answers first, a person can take any conversation over
   -- 'human' = the model is never called; every message waits for a person
   mode             TEXT NOT NULL DEFAULT 'ai',
-  -- JSON array of starter questions shown before the visitor types.
+  -- JSON array of starter questions in the owner's order, each
+  -- {"text": "...", "pages": ["/jobs"]}; no pages means every page. A visitor
+  -- sees at most three (src/server/questions.ts). Older rows hold plain
+  -- strings, which read as every-page questions.
   suggested        TEXT NOT NULL DEFAULT '[]',
   booking_url      TEXT,
   -- What the visitor is told the moment a person is needed. In human-only

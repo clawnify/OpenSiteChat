@@ -2,7 +2,7 @@
 // model actually returns when it does not follow instructions.
 
 import { describe, expect, it } from "vitest";
-import { buildContext, defaultSuggestions, IDENTITY_RULE, parseAnswer, systemPrompt } from "./ai.js";
+import { buildContext, IDENTITY_RULE, parseAnswer, systemPrompt } from "./ai.js";
 
 describe("parseAnswer", () => {
   it("reads the shape it was asked for", () => {
@@ -47,18 +47,6 @@ describe("buildContext", () => {
     const out = buildContext([huge, { title: "Never", url: null, content: "should not appear" }]);
     expect(out.length).toBeLessThan(25_000);
     expect(out).not.toContain("should not appear");
-  });
-});
-
-describe("defaultSuggestions", () => {
-  it("falls back so the widget is never blank", () => {
-    expect(defaultSuggestions("[]").length).toBeGreaterThan(0);
-    expect(defaultSuggestions(null).length).toBeGreaterThan(0);
-    expect(defaultSuggestions("not json").length).toBeGreaterThan(0);
-  });
-
-  it("uses what the owner wrote when there is any", () => {
-    expect(defaultSuggestions('["Do you ship to Belgium?"]')).toEqual(["Do you ship to Belgium?"]);
   });
 });
 
