@@ -213,7 +213,10 @@ const SCRIPT = String.raw`(function () {
     ".me{background:var(--accent);color:var(--ink);align-self:flex-end;border-bottom-right-radius:4px}",
     ".who{font-size:11px;color:#71717a;margin:0 0 -4px 4px;align-self:flex-start}",
     ".chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px;background:#f7f7f8}",
-    ".chip{background:#fff;border:1px solid #e4e4e7;color:#3f3f46;border-radius:9999px;padding:6px 11px;font-size:13px;cursor:pointer}",
+    // A button centres its text, but a question that wraps is a sentence and
+    // reads from the left. The radius is half a one-line chip's height: a pill
+    // on one line, without a two-line chip's ends curving into its text.
+    ".chip{background:#fff;border:1px solid #e4e4e7;color:#3f3f46;border-radius:16px;padding:6px 11px;font-size:13px;line-height:1.3;text-align:left;cursor:pointer}",
     ".chip:hover{border-color:var(--accent);color:var(--accent)}",
     ".chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}",
     ".ask{padding:10px 16px;background:#fffbeb;border-top:1px solid #fde68a;display:flex;gap:6px}",
