@@ -7,7 +7,6 @@
 // before it is sent, the reply is parsed rather than echoed, and the caller
 // decides what to do with a handoff.
 
-import { parseList } from "./env.js";
 
 /** Fast and cheap, because this answers a stranger's first question, not a
  *  research task. Overridable per install with MASCOT_MODEL. */
@@ -158,10 +157,4 @@ export function parseAnswer(content: string): Answer {
   }
   if (trimmed && !trimmed.startsWith("{")) return { reply: trimmed.slice(0, 1200), handoff: false };
   return { reply: "", handoff: true };
-}
-
-/** Starter questions for a brand-new mascot, so the widget is never blank. */
-export function defaultSuggestions(raw: string | null | undefined): string[] {
-  const list = parseList(raw);
-  return list.length ? list : ["What do you do?", "How does it work?", "Can I speak to someone?"];
 }

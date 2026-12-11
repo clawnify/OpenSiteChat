@@ -9,7 +9,7 @@
 // colour values instead of design tokens and is listed in .design-lint-ignore.
 // The app's own screens follow the design system; this is their website.
 
-import { defaultSuggestions } from "./ai.js";
+import { pickQuestions, questionsFor, SHOWN, type Question } from "./questions.js";
 import { characterSvg, contrastOn, hasCharacter } from "./character.js";
 
 export interface WidgetConfig {
@@ -20,7 +20,9 @@ export interface WidgetConfig {
   avatarUrl: string | null;
   greeting: string;
   tagline: string;
-  suggested: string[];
+  /** Every starter question with the pages it belongs on. The widget picks
+   *  which to show on the page it is loaded into (pickQuestions). */
+  suggested: Question[];
   /** Only used by the preview route, which addresses the mascot directly. */
   mascotId: string;
   /** What reads on the brand colour. Derived, never configured. */
@@ -59,7 +61,7 @@ export interface WidgetSource {
   greeting: string;
   tagline: string;
   /** Raw JSON as stored, or the list a draft carries. */
-  suggested: string | string[];
+  suggested: unknown;
   mode: string;
   locale: string;
 }
@@ -100,7 +102,7 @@ export function widgetConfig(m: WidgetSource, origin: string): WidgetConfig {
     avatarUrl: m.avatar_url,
     greeting: m.greeting || `Hi, I'm ${m.name}. Ask me anything.`,
     tagline: m.tagline,
-    suggested: defaultSuggestions(Array.isArray(m.suggested) ? JSON.stringify(m.suggested) : m.suggested),
+    suggested: questionsFor(m.suggested),
     mascotId: m.id,
     ink: contrastOn(m.accent),
     charLaunch: drawn ? characterSvg(spec, 38, "l") : "",
@@ -140,14 +142,18 @@ export function aiLabel(mode: string, locale: string): string {
 /** Injected as JSON rather than interpolated field by field: one escape
  *  boundary to get right instead of eight. */
 export function widgetScript(config: WidgetConfig): string {
-  // A function, not a string: String.replace reads $& and $' in a replacement
+  // Functions, not strings: String.replace reads $& and $' in a replacement
   // string as patterns, so a "$" in a greeting or an image URL would splice
   // the script into itself and the widget would never load.
-  return SCRIPT.replace("__CONFIG__", () => JSON.stringify(config));
+  return SCRIPT.replace("__CONFIG__", () => JSON.stringify(config))
+    .replace("__PICK__", () => pickQuestions.toString())
+    .replace("__SHOWN__", () => String(SHOWN));
 }
 
 const SCRIPT = String.raw`(function () {
   var CFG = __CONFIG__;
+  // The same function the server's tests run (questions.ts), embedded as source.
+  var pickQuestions = (__PICK__);
   var SELF = document.currentScript;
   // The dashboard removes a preview's script tag when the owner leaves the
   // screens it belongs to. One that arrives after that must not mount.
@@ -408,7 +414,10 @@ const SCRIPT = String.raw`(function () {
     log.innerHTML = "";
     chips.innerHTML = "";
     add({ role: "assistant", body: CFG.greeting, author_name: CFG.name });
-    (CFG.suggested || []).forEach(function (q) {
+    // A preview has no page of the owner's site under it; it stands in for
+    // their home page, which is what the sample site in Settings draws.
+    var path = PREVIEW ? "/" : location.pathname;
+    pickQuestions(CFG.suggested || [], path, __SHOWN__).forEach(function (q) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "chip";

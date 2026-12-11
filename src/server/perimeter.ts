@@ -47,6 +47,90 @@ export function originHost(value: string | null | undefined): string | null {
 }
 
 /**
+ * Hosts where each subdomain belongs to a different customer. `*.vercel.app`
+ * would let every site on Vercel use the mascot on the owner's bill, and an
+ * owner who sees their own site at `them.myclawnify.com` can easily believe
+ * `*.myclawnify.com` means "my site". A wildcard on one of these is refused;
+ * the owner's own subdomain of one (`*.them.vercel.app`) is fine.
+ *
+ * shortcut: the common hosts only; the Public Suffix List's private section
+ * if owners turn up on others.
+ */
+const SHARED_HOSTS = new Set([
+  "myclawnify.com",
+  "vercel.app",
+  "netlify.app",
+  "github.io",
+  "pages.dev",
+  "workers.dev",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+  "onrender.com",
+  "fly.dev",
+  "railway.app",
+  "replit.app",
+  "azurewebsites.net",
+  "cloudfront.net",
+  "appspot.com",
+  "glitch.me",
+  "webflow.io",
+  "framer.website",
+  "framer.app",
+  "wixsite.com",
+  "squarespace.com",
+  "myshopify.com",
+  "wordpress.com",
+  "blogspot.com",
+  "carrd.co",
+]);
+
+/** Second-level labels of country suffixes such as co.uk and com.au, where a
+ *  two-label wildcard would cover a whole country's businesses. */
+const COUNTRY_SECOND_LEVEL = new Set(["co", "com", "net", "org", "gov", "ac", "edu", "ltd", "plc", "or", "ne", "go"]);
+
+const WILDCARD = /^(?:[a-z][a-z0-9+.-]*:\/\/)?\*\./;
+
+/**
+ * Why a `*.` entry cannot be used, or null when it can (or is not a wildcard).
+ * Shown to the owner when they save, so it says what to write instead.
+ */
+export function wildcardProblem(entry: string): string | null {
+  const raw = String(entry ?? "").trim().toLowerCase();
+  const wild = WILDCARD.exec(raw);
+  if (!wild) return null;
+  const base = originHost(raw.slice(wild[0].length));
+  if (!base) return `"${entry}" is not a website address.`;
+  const labels = base.split(".");
+  if (labels.length < 2 || (labels.length === 2 && COUNTRY_SECOND_LEVEL.has(labels[0]))) {
+    return `"${entry}" would cover every website ending in .${base}. Use your own domain, like *.acme.com.`;
+  }
+  if (SHARED_HOSTS.has(base)) {
+    return `"${entry}" would cover every customer of ${base}, not only you. Add your own address instead, like yourname.${base}.`;
+  }
+  return null;
+}
+
+/**
+ * One allowlist entry as a rule: a host, and whether its subdomains count.
+ * `*.acme.com` covers acme.com and everything under it; any other entry is
+ * that host alone. Null for an entry that is unusable, including a wildcard
+ * that wildcardProblem refuses, so a value stored before that check existed
+ * still cannot open the mascot to strangers.
+ */
+export function originRule(entry: string): { host: string; subdomains: boolean } | null {
+  const raw = String(entry ?? "").trim().toLowerCase();
+  const wild = WILDCARD.exec(raw);
+  if (!wild) {
+    const host = originHost(raw);
+    return host ? { host, subdomains: false } : null;
+  }
+  if (wildcardProblem(raw)) return null;
+  const host = originHost(raw.slice(wild[0].length));
+  return host ? { host, subdomains: true } : null;
+}
+
+/**
  * Is this request coming from a site the owner allowed?
  *
  * An empty list means nobody, deliberately. A fresh mascot that answered for
@@ -62,8 +146,9 @@ export function originAllowed(allowed: string[], origin: string | null | undefin
   if (!host) return false;
   if (host === "localhost" || host.startsWith("localhost:") || host.startsWith("127.0.0.1")) return true;
   return allowed.some((entry) => {
-    const want = originHost(entry);
-    return want !== null && want === host;
+    const rule = originRule(entry);
+    if (!rule) return false;
+    return host === rule.host || (rule.subdomains && host.endsWith(`.${rule.host}`));
   });
 }
 

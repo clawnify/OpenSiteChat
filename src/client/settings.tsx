@@ -7,6 +7,7 @@ import {
   Code,
   IdentificationCard,
   Layout,
+  Question,
   ShieldCheck,
   Smiley,
   type IconProps,
@@ -14,6 +15,7 @@ import {
 import { api, type Mascot, type MascotWrite } from "./api";
 import { Confirm, Field, inputClass, primaryClass, quietClass, Snippet } from "./ui";
 import { SitePreview } from "./site-preview";
+import { fromRows, QuestionList, toRows, type QuestionRow } from "./questions";
 
 const LOCALES = ["en", "nl", "de", "fr", "es", "it"];
 
@@ -108,16 +110,17 @@ export function Settings({
 }) {
   const [form, setForm] = useState<MascotWrite>(strip(mascot));
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [confirming, setConfirming] = useState(false);
-  // The two one-per-line lists are edited as text and split on save. Splitting
-  // on every keystroke drops the empty line Enter just made, so a second entry
-  // could never be started.
-  const [suggestedText, setSuggestedText] = useState(mascot.suggested.join("\n"));
+  // The origins list is edited as text and split on save. Splitting on every
+  // keystroke drops the empty line Enter just made, so a second entry could
+  // never be started. Questions keep their own rows (questions.tsx).
+  const [questionRows, setQuestionRows] = useState<QuestionRow[]>(() => toRows(mascot.suggested));
   const [originsText, setOriginsText] = useState(mascot.allowed_origins.join("\n"));
 
   useEffect(() => {
     setForm(strip(mascot));
-    setSuggestedText(mascot.suggested.join("\n"));
+    setQuestionRows(toRows(mascot.suggested));
     setOriginsText(mascot.allowed_origins.join("\n"));
   }, [mascot]);
 
@@ -136,7 +139,7 @@ export function Settings({
   // builds the configuration, so the preview is the real widget with these
   // settings rather than a guess at it. Debounced: a colour picker fires on
   // every pixel the pointer crosses.
-  const draft: MascotWrite = { ...form, suggested: lines(suggestedText, 6), allowed_origins: origins };
+  const draft: MascotWrite = { ...form, suggested: fromRows(questionRows), allowed_origins: origins };
   const draftKey = JSON.stringify(draft);
   const [previewConfig, setPreviewConfig] = useState<Record<string, unknown> | null>(null);
   useEffect(() => {
@@ -155,8 +158,11 @@ export function Settings({
 
   async function save() {
     setSaving(true);
+    setSaveError("");
     try {
-      await onSave({ ...form, suggested: lines(suggestedText, 6), allowed_origins: origins });
+      await onSave({ ...form, suggested: fromRows(questionRows), allowed_origins: origins });
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "It could not be saved. Try again.");
     } finally {
       setSaving(false);
     }
@@ -222,14 +228,16 @@ export function Settings({
               </p>
             )}
           </Field>
-          <Field label="Starter questions" hint="One per line. Shown as buttons before the visitor types.">
-            <textarea
-              className={inputClass}
-              rows={3}
-              value={suggestedText}
-              onChange={(e) => setSuggestedText(e.target.value)}
-            />
-          </Field>
+        </div>
+      </Section>
+
+      <Section icon={Question} title="Starter questions" open={openSection === "Starter questions"} onToggle={toggleSection} hint="Buttons a visitor can press instead of typing. Three show at most.">
+        <div className="grid gap-3">
+          <p className="text-sm text-muted">
+            On each page a visitor sees the questions written for that page first, then the ones for every page, in
+            this order. Drag to reorder. A page also covers the pages under it: /vacatures includes /vacatures/monteur.
+          </p>
+          <QuestionList rows={questionRows} onChange={setQuestionRows} />
         </div>
       </Section>
 
@@ -425,7 +433,7 @@ export function Settings({
         <div className="grid gap-4">
           <Field
             label="Websites allowed to use it"
-            hint="One domain per line. Nothing here means it answers nowhere, which is the safe default, not a bug."
+            hint="One per line, as your browser's address bar shows it. www. is covered by the domain itself. Another subdomain, like shop.acme.com, needs its own line, or write *.acme.com for the domain and every subdomain under it. Nothing here means it answers nowhere, which is the safe default, not a bug."
           >
             <textarea
               className={inputClass}
@@ -452,6 +460,11 @@ export function Settings({
         </div>
       </Section>
 
+      {saveError && (
+        <p role="alert" className="rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
+          {saveError}
+        </p>
+      )}
       <div className="flex items-center gap-3 pt-2">
         <button type="button" className={primaryClass} onClick={save} disabled={saving || !form.name.trim()}>
           {saving ? "Saving" : "Save changes"}

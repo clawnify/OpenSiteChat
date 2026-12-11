@@ -56,6 +56,18 @@ describe("widgetScript", () => {
     expect(out.match(/var CFG = /g)).toHaveLength(1);
     expect(() => new Function(out)).not.toThrow();
   });
+
+  it("carries the page matcher as runnable source", () => {
+    const out = widgetScript({ ...config, suggested: [{ text: "Jobs?", pages: ["/jobs"] }] });
+    expect(out).not.toContain("__PICK__");
+    expect(out).not.toContain("__SHOWN__");
+    expect(() => new Function(out)).not.toThrow();
+    // Pull the embedded function back out and run it, as a browser would.
+    const start = out.indexOf("var pickQuestions = (") + "var pickQuestions = (".length;
+    const src = out.slice(start, out.lastIndexOf(");", out.indexOf("var SELF = document.currentScript")));
+    const pick = new Function(`return (${src});`)() as (l: unknown[], p: string, n: number) => string[];
+    expect(pick([{ text: "Jobs?", pages: ["/jobs"] }, { text: "Hi?", pages: [] }], "/jobs/fitter", 3)).toEqual(["Jobs?", "Hi?"]);
+  });
 });
 
 describe("widgetConfig", () => {
@@ -107,8 +119,13 @@ describe("widgetConfig", () => {
     expect(none.launchBg).toBe("#4f46e5");
   });
 
-  it("reads a draft's starter questions as a list", () => {
-    expect(widgetConfig({ ...source, suggested: ["Prices?"] }, "https://x.test").suggested).toEqual(["Prices?"]);
+  it("reads stored and draft starter questions in either shape", () => {
+    expect(widgetConfig({ ...source, suggested: '["Prices?"]' }, "https://x.test").suggested).toEqual([
+      { text: "Prices?", pages: [] },
+    ]);
+    expect(widgetConfig({ ...source, suggested: [{ text: "Jobs?", pages: ["/Vacatures/"] }] }, "https://x.test").suggested).toEqual([
+      { text: "Jobs?", pages: ["/vacatures"] },
+    ]);
     expect(widgetConfig({ ...source, suggested: [] }, "https://x.test").suggested).toHaveLength(3);
   });
 });
