@@ -115,7 +115,7 @@ export function systemPrompt(persona: MascotPersona, context: string): string {
 }
 
 export async function answer(
-  env: { OPENROUTER_API_KEY?: string; MASCOT_MODEL?: string },
+  env: { OPENROUTER_API_KEY?: string; OPENROUTER_BASE_URL?: string; MASCOT_MODEL?: string },
   persona: MascotPersona,
   context: string,
   history: Turn[],
@@ -134,7 +134,10 @@ export async function answer(
     })),
   ];
 
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  // The platform sets the base URL to the workspace's data region; the fallback
+  // is for running outside Clawnify only.
+  const base = (env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+  const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
