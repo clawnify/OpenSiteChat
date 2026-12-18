@@ -16,6 +16,9 @@ export interface Env {
      * settings page. Only the `ai` mode spends it.
      */
     OPENROUTER_API_KEY?: string;
+    /** Set by the platform next to the key: OpenRouter's EU address when the
+     *  workspace keeps its AI processing in the EU, the global one otherwise. */
+    OPENROUTER_BASE_URL?: string;
     /** Overrides the model the mascot answers with. */
     MASCOT_MODEL?: string;
     /** Overrides the model that draws a generated character. */

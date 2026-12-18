@@ -83,13 +83,16 @@ export function faceMessages(r: FaceRequest): unknown[] {
 }
 
 export async function generateFace(
-  env: { OPENROUTER_API_KEY?: string; FACE_MODEL?: string },
+  env: { OPENROUTER_API_KEY?: string; OPENROUTER_BASE_URL?: string; FACE_MODEL?: string },
   r: FaceRequest,
 ): Promise<string> {
   const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error("No OPENROUTER_API_KEY on this deployment");
 
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  // The platform sets the base URL to the workspace's data region; the fallback
+  // is for running outside Clawnify only.
+  const base = (env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+  const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
