@@ -44,6 +44,10 @@ Two modes, one setting:
   rather than trusted: an unparseable answer becomes a handoff, not a shrug.
 - **Real people, in the same thread.** Take any conversation over and type as
   yourself. The visitor sees it on the page they are still standing on.
+- **Picks up where they left off.** A visitor who opens another page, or comes
+  back later in the same browser, finds the conversation as they left it, with
+  any reply you wrote in between. A New conversation button starts a clean one,
+  and the earlier one stays in your inbox.
 - **Says it is an AI.** Every line the assistant writes is marked "AI assistant"
   in the widget's language, from the opening line, as the EU AI Act requires.
   Replies you type yourself are not. There is no setting that removes it.

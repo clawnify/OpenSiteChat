@@ -40,6 +40,7 @@ import {
   corsHeaders,
   dayStart,
   hashAddress,
+  MAX_HISTORY_SHOWN,
   MAX_MESSAGE_CHARS,
   MAX_MESSAGES_PER_CONVERSATION,
   MAX_MESSAGES_PER_MINUTE,
@@ -171,7 +172,9 @@ export function registerPublic(app: App) {
 
     const turns = await countOne(`SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?`, [convo.id]);
     if (turns >= MAX_MESSAGES_PER_CONVERSATION) {
-      return c.json({ error: t.longConversation }, 429, cors);
+      // `ended` tells the widget this one is not worth retrying, so it offers
+      // the new conversation the sentence asks for.
+      return c.json({ error: t.longConversation, ended: true }, 429, cors);
     }
 
     const keys: string[] = [];
@@ -271,6 +274,10 @@ export function registerPublic(app: App) {
   //
   // How a reply typed by a person reaches a browser that is still open. Polled
   // by the widget while the panel is open, so it is a single indexed read.
+  //
+  // With history=1 it is the thread itself, the visitor's own messages
+  // included, asked for once when the panel opens on a new page: the browser
+  // keeps the conversation's id and token, never its words.
   app.get("/api/public/messages", async (c) => {
     const origin = c.req.header("Origin") ?? null;
     const m = await mascotByKey(c.req.query("key") ?? "");
@@ -281,6 +288,31 @@ export function registerPublic(app: App) {
 
     const convo = await byToken(m, c.req.query("conversation"), c.req.query("token"));
     if (!convo) return c.json({ error: "Unknown conversation." }, 404, cors);
+
+    if (c.req.query("history") === "1") {
+      // rowid settles two messages written in the same millisecond.
+      const rows = await query<PublicMessage & { photos: string }>(
+        `SELECT id, role, body, photos, author_name, created_at
+           FROM messages
+          WHERE conversation_id = ?
+          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+        [convo.id, MAX_HISTORY_SHOWN],
+      );
+      const left = await countOne(
+        `SELECT COUNT(*) AS n FROM conversations WHERE id = ? AND visitor_email IS NOT NULL`,
+        [convo.id],
+      );
+      return c.json(
+        {
+          status: convo.status,
+          has_email: left > 0,
+          // How many photos, not the photos: those are served to the team only.
+          messages: rows.reverse().map(({ photos, ...m }) => ({ ...m, photo_count: photoKeys(photos).length })),
+        },
+        200,
+        cors,
+      );
+    }
 
     const after = c.req.query("after") ?? "1970-01-01T00:00:00.000Z";
     const messages = await query<PublicMessage>(

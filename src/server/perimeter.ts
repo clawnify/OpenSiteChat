@@ -24,6 +24,10 @@ export const MAX_MESSAGES_PER_MINUTE = 6;
 /** Turns in one thread before it stops accepting more. */
 export const MAX_MESSAGES_PER_CONVERSATION = 60;
 
+/** Messages a page load gets back. Above the limit on a thread, because a
+ *  colleague's replies are not held to it. */
+export const MAX_HISTORY_SHOWN = 100;
+
 /**
  * Reduce an origin or a typed-in domain to a comparable host.
  *

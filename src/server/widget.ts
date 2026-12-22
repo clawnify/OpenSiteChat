@@ -223,7 +223,11 @@ const SCRIPT = String.raw`(function () {
     ".head .av img{width:100%;height:100%;object-fit:cover}",
     ".head h2{margin:0;font-size:15px;font-weight:600;line-height:1.2}",
     ".head p{margin:2px 0 0;font-size:12px;opacity:.85;line-height:1.2}",
-    ".head button{margin-left:auto;background:transparent;border:0;color:var(--ink);cursor:pointer;font-size:20px;line-height:1;padding:4px 6px;border-radius:8px}",
+    ".head .id{flex:1;min-width:0}",
+    ".head button{flex:none;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--ink);cursor:pointer;font-size:20px;line-height:1;padding:0;border-radius:8px}",
+    ".head button[hidden]{display:none}",
+    ".head button:disabled{opacity:.5;cursor:default}",
+    ".head button svg{width:18px;height:18px}",
     ".head button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}",
     ".log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px;display:flex;flex-direction:column;gap:10px;background:#f7f7f8}",
     ".msg{max-width:84%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}",
@@ -269,6 +273,10 @@ const SCRIPT = String.raw`(function () {
     ".pnote{width:100%;margin:0;font-size:12px;line-height:1.35;color:#b45309}",
     ".msg .pics{display:flex;flex-wrap:wrap;gap:4px}",
     ".msg .pics img{width:80px;height:80px;object-fit:cover;border-radius:10px;display:block}",
+    // A photo from an earlier page. The picture itself is the team's to open,
+    // so the visitor sees that it was sent, not the photo again.
+    ".msg .pics i{width:56px;height:56px;border-radius:10px;border:1px solid currentColor;opacity:.6;display:flex;align-items:center;justify-content:center}",
+    ".msg .pics i svg{width:20px;height:20px}",
     ".msg .pics + span{display:block;margin-top:6px}",
     ".msg.pic-only{padding:4px}",
     ".dots{display:flex;gap:3px;align-self:flex-start;padding:10px 12px;background:#fff;border:1px solid #e4e4e7;border-radius:14px}",
@@ -330,20 +338,23 @@ const SCRIPT = String.raw`(function () {
   // and the launcher would print the word.
   var bubbleSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-4.3-.9L3 20l1.3-4.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>';
 
+  var cameraSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+
   // The frame is built once; everything that comes from the mascot's settings
   // is written by paint(), so the dashboard preview can repaint it while the
   // owner edits without losing the conversation they are rehearsing.
   wrap.innerHTML =
     '<div class="panel" role="dialog">' +
       '<div class="head"><div class="av"></div>' +
-        '<div><h2></h2><p class="tag"></p></div>' +
+        '<div class="id"><h2></h2><p class="tag"></p></div>' +
+        '<button type="button" data-new hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button>' +
         '<button type="button" data-close>&times;</button></div>' +
       '<div class="log" role="log" aria-live="polite"></div>' +
       '<div class="chips"></div>' +
       '<form class="ask" hidden><input type="email" /><button type="submit"></button></form>' +
       '<div class="tray" hidden><p class="pnote" role="status" hidden></p></div>' +
       '<form class="bar">' +
-        '<button type="button" class="pic" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg></button>' +
+        '<button type="button" class="pic" hidden>' + cameraSvg + '</button>' +
         '<input type="file" accept="image/*" multiple hidden />' +
         '<textarea rows="1"></textarea>' +
         '<button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/></svg></button></form>' +
@@ -379,6 +390,8 @@ const SCRIPT = String.raw`(function () {
     // The widget's own words, in the mascot's language. Written here rather
     // than in the frame so a preview follows a change of language.
     root.querySelector("[data-close]").setAttribute("aria-label", T("close"));
+    root.querySelector("[data-new]").setAttribute("aria-label", T("newChat"));
+    root.querySelector("[data-new]").title = T("newChat");
     var mail = root.querySelector(".ask input");
     mail.placeholder = T("email");
     mail.setAttribute("aria-label", T("email"));
@@ -428,6 +441,7 @@ const SCRIPT = String.raw`(function () {
   var pnote = root.querySelector(".pnote");
   var ask = root.querySelector(".ask");
   var askField = root.querySelector(".ask input");
+  var fresh = root.querySelector("[data-new]");
 
   root.querySelector(".launch").addEventListener("click", toggle);
   // Open on arrival in the Overview's preview: the owner came to that screen
@@ -453,6 +467,7 @@ const SCRIPT = String.raw`(function () {
     };
   }
   root.querySelector("[data-close]").addEventListener("click", toggle);
+  fresh.addEventListener("click", startOver);
   bar.addEventListener("submit", function (e) { e.preventDefault(); say(field.value); });
   field.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); say(field.value); }
@@ -490,25 +505,97 @@ const SCRIPT = String.raw`(function () {
     if (state.open) {
       if (!log.childElementCount) greet();
       field.focus();
-      startPolling();
+      if (state.convo && !restored && !turns.length) {
+        // Closed and opened again while it loads: that load is still coming.
+        if (!state.busy) restore();
+      } else startPolling();
     }
+  }
+
+  // One request at a time. While one is out there is nothing to send, and
+  // nothing to leave: its answer belongs to the conversation on screen.
+  function lock(on) {
+    state.busy = on;
+    send.disabled = on;
+    fresh.disabled = on;
+    fresh.hidden = !(state.convo || turns.length);
+  }
+
+  // The visitor moved to another page, or came back: the browser still has the
+  // conversation's id and token, and the server still has its words. Asked for
+  // when the panel opens, not on every page view of the site.
+  var restored = false;
+  function restore() {
+    lock(true);
+    thinking(true);
+    fetch(messagesUrl() + "&history=1", { method: "GET" })
+      .then(function (r) { return r.status === 404 ? { gone: true } : r.ok ? r.json() : null; })
+      .then(function (data) {
+        // Not answered. The conversation is kept, and the next open asks again.
+        if (!data) return;
+        restored = true;
+        if (data.gone) {
+          state.convo = null; state.token = null; state.last = "";
+          try { localStorage.removeItem(STORE); } catch (e) {}
+          greet();
+          return;
+        }
+        // Old lines are not news: a screen reader is not read the whole thread.
+        log.setAttribute("aria-live", "off");
+        greet();
+        data.messages.forEach(add);
+        setTimeout(function () { log.setAttribute("aria-live", "polite"); }, 500);
+        state.status = data.status;
+        state.asked = data.has_email;
+        setState(stateFor(data.status));
+        if (stateFor(data.status) === "wait") {
+          var latest = data.messages[data.messages.length - 1];
+          if (latest && latest.role === "visitor") receipt(T("sent"));
+          ask.hidden = state.asked;
+          log.scrollTop = log.scrollHeight;
+        }
+      })
+      .catch(function () {})
+      .then(function () { thinking(false); lock(false); startPolling(); });
+  }
+
+  // The browser's copy of the earlier conversation is left alone until the
+  // visitor writes in the new one (remember, in say). The button sits beside
+  // Close, so a mis-tap has to cost nothing: the next page brings it back.
+  function startOver() {
+    if (state.busy) return;
+    state.convo = null; state.token = null; state.last = "";
+    state.status = "ai"; state.asked = false;
+    turns = [];
+    ask.hidden = true;
+    setState("idle");
+    greet();
+    lock(false);
+    field.focus();
   }
 
   function greet() {
     log.innerHTML = "";
     chips.innerHTML = "";
+    shown = {};
     add({ role: "assistant", body: CFG.greeting, author_name: CFG.name });
+    // Starter questions start a conversation, so one under way has none.
+    if (state.convo) return;
     // A preview has no page of the owner's site under it; it stands in for
     // their home page, which is what the sample site in Settings draws.
     var path = PREVIEW ? "/" : location.pathname;
     pickQuestions(CFG.suggested || [], path, __SHOWN__).forEach(function (q) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip";
-      b.textContent = q;
-      b.addEventListener("click", function () { say(q); });
-      chips.appendChild(b);
+      chip(q, function () { say(q); });
     });
+  }
+
+  function chip(text, act) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = text;
+    b.addEventListener("click", act);
+    chips.appendChild(b);
   }
 
   function add(m) {
@@ -526,15 +613,22 @@ const SCRIPT = String.raw`(function () {
     }
     var el = document.createElement("div");
     el.className = "msg " + (m.role === "visitor" ? "me" : "them");
-    if (m.photos && m.photos.length) {
+    if ((m.photos && m.photos.length) || m.photo_count) {
       var pics = document.createElement("div");
       pics.className = "pics";
-      m.photos.forEach(function (url) {
+      (m.photos || []).forEach(function (url) {
         var img = document.createElement("img");
         img.src = url;
         img.alt = T("photo");
         pics.appendChild(img);
       });
+      for (var n = 0; n < (m.photo_count || 0); n++) {
+        var sent = document.createElement("i");
+        sent.setAttribute("role", "img");
+        sent.setAttribute("aria-label", T("photo"));
+        sent.innerHTML = cameraSvg;
+        pics.appendChild(sent);
+      }
       el.appendChild(pics);
       if (m.body) {
         var words = document.createElement("span");
@@ -585,11 +679,10 @@ const SCRIPT = String.raw`(function () {
     chips.innerHTML = "";
     field.value = "";
     add({ role: "visitor", body: text, photos: photos });
-    state.busy = true;
-    send.disabled = true;
+    turns.push({ role: "visitor", body: text, photos: photos });
+    lock(true);
     setState("think");
     thinking(true);
-    turns.push({ role: "visitor", body: text, photos: photos });
     var request = PREVIEW
       ? post("/api/preview/chat", {
           mascot_id: CFG.mascotId,
@@ -625,6 +718,10 @@ const SCRIPT = String.raw`(function () {
           // says so without another line of copy.
           setState("block");
           add({ role: "assistant", body: data.error, author_name: CFG.name });
+          if (data.ended) {
+            chip(T("newChat"), startOver);
+            log.scrollTop = log.scrollHeight;
+          }
           return;
         }
         state.convo = data.conversationId;
@@ -653,7 +750,7 @@ const SCRIPT = String.raw`(function () {
         setState("block");
         add({ role: "assistant", body: T("failed"), author_name: CFG.name });
       })
-      .then(function () { state.busy = false; send.disabled = false; field.focus(); });
+      .then(function () { lock(false); field.focus(); });
   }
 
   // A colleague typing a reply in the dashboard has no way to push it here, so
@@ -670,15 +767,20 @@ const SCRIPT = String.raw`(function () {
     poll();
   }
 
-  function poll() {
-    if (!state.open) { polling = false; return; }
-    var url = CFG.origin + "/api/public/messages?key=" + encodeURIComponent(CFG.key) +
+  function messagesUrl() {
+    return CFG.origin + "/api/public/messages?key=" + encodeURIComponent(CFG.key) +
       "&conversation=" + encodeURIComponent(state.convo) +
-      "&token=" + encodeURIComponent(state.token) +
-      "&after=" + encodeURIComponent(state.last || "");
-    fetch(url, { method: "GET" })
+      "&token=" + encodeURIComponent(state.token);
+  }
+
+  function poll() {
+    if (!state.open || !state.convo) { polling = false; return; }
+    var convo = state.convo;
+    fetch(messagesUrl() + "&after=" + encodeURIComponent(state.last || ""), { method: "GET" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
+        // The visitor started a new conversation while this was on its way.
+        if (state.convo !== convo) return;
         if (data && data.messages && data.messages.length) {
           var note = root.querySelector(".sent");
           if (note) note.remove();
