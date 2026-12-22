@@ -89,6 +89,11 @@ POST /api/mascots/{id}/sources   { "kind": "text", "title": "â€¦", "content": "â
 - A visitor refused a photo hit one of four limits: 3 per message, 10 per
   conversation, 200 per assistant per day, or a file that is not a JPEG, PNG or
   WebP by its own bytes. The refusal says which, in the assistant's language.
+- One visitor can have several conversations: the widget has a New conversation
+  button, and a conversation stops taking messages at 60. The earlier one stays
+  in the inbox with its own status, but the visitor cannot go back to it once
+  they have written in the new one, so answer an open question there by email
+  when an address was left.
 - A visitor getting the handoff line for everything, with no error anywhere,
   means `sources` is empty. The mascot is behaving correctly and knows nothing.
 

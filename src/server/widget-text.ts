@@ -7,6 +7,7 @@
 export interface WidgetText {
   chatWith: string;
   close: string;
+  newChat: string;
   write: string;
   send: string;
   email: string;
@@ -34,6 +35,7 @@ const TEXT: Record<string, WidgetText> = {
   en: {
     chatWith: "Chat with {name}",
     close: "Close chat",
+    newChat: "New conversation",
     write: "Write a message",
     send: "Send message",
     email: "Your email",
@@ -59,6 +61,7 @@ const TEXT: Record<string, WidgetText> = {
   nl: {
     chatWith: "Chat met {name}",
     close: "Chat sluiten",
+    newChat: "Nieuw gesprek",
     write: "Typ een bericht",
     send: "Bericht versturen",
     email: "E-mailadres",
@@ -84,6 +87,7 @@ const TEXT: Record<string, WidgetText> = {
   de: {
     chatWith: "Chat mit {name}",
     close: "Chat schließen",
+    newChat: "Neues Gespräch",
     write: "Nachricht schreiben",
     send: "Nachricht senden",
     email: "E-Mail-Adresse",
@@ -109,6 +113,7 @@ const TEXT: Record<string, WidgetText> = {
   fr: {
     chatWith: "Discuter avec {name}",
     close: "Fermer la discussion",
+    newChat: "Nouvelle conversation",
     write: "Écrire un message",
     send: "Envoyer le message",
     email: "Adresse e-mail",
@@ -134,6 +139,7 @@ const TEXT: Record<string, WidgetText> = {
   es: {
     chatWith: "Chatear con {name}",
     close: "Cerrar chat",
+    newChat: "Nueva conversación",
     write: "Escribe un mensaje",
     send: "Enviar mensaje",
     email: "Correo electrónico",
@@ -159,6 +165,7 @@ const TEXT: Record<string, WidgetText> = {
   it: {
     chatWith: "Chatta con {name}",
     close: "Chiudi la chat",
+    newChat: "Nuova conversazione",
     write: "Scrivi un messaggio",
     send: "Invia messaggio",
     email: "Indirizzo email",
