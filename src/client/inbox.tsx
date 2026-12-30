@@ -1,6 +1,6 @@
 // Every conversation the mascot had, and the place a person steps in.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Conversation, type Message, type Status } from "./api";
 import { Card, Empty, inputClass, Pill, primaryClass, quietClass } from "./ui";
 
@@ -31,15 +31,27 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   const [open, setOpen] = useState<{ conversation: Conversation; messages: Message[] } | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [opened, setOpened] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
+  const reply = useRef<HTMLDivElement>(null);
+  const asked = useRef(0);
 
   useEffect(() => {
     void list();
   }, [mascotId, filter, search]);
 
+  // On a narrow window the thread opens under the list. Counted per click, so
+  // choosing the conversation already open shows it again.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [open?.messages.length]);
+    reply.current?.scrollIntoView({ block: "nearest" });
+  }, [opened, open?.messages.length]);
+
+  // Leaving the page or changing the mascot drops an answer still on its way.
+  useEffect(() => () => void asked.current++, [mascotId]);
+
+  // A reply being typed belongs to one conversation: kept while it stays open.
+  useLayoutEffect(() => setDraft(""), [open?.conversation.id]);
 
   async function list() {
     try {
@@ -55,12 +67,15 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   }
 
   async function show(id: string) {
+    const click = ++asked.current;
     try {
-      setOpen(await api.thread(id));
-      setDraft("");
+      const thread = await api.thread(id);
+      if (asked.current !== click) return; // something was chosen since
+      setOpen(thread);
+      setOpened((n) => n + 1);
       await list();
     } catch (e) {
-      onError((e as Error).message);
+      if (asked.current === click) onError((e as Error).message);
     }
   }
 
@@ -225,7 +240,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
             <p className="mt-3 text-sm text-muted">This conversation is closed. Reply to reopen it.</p>
           ) : null}
 
-          <div className="mt-3 flex gap-2">
+          <div ref={reply} className="mt-3 flex scroll-mb-20 gap-2">
             <textarea
               className={inputClass}
               rows={2}
