@@ -31,15 +31,18 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   const [open, setOpen] = useState<{ conversation: Conversation; messages: Message[] } | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [opened, setOpened] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void list();
   }, [mascotId, filter, search]);
 
+  // On a narrow window the thread opens under the list. Counted per click, so
+  // choosing the conversation already open shows it again.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [open?.conversation.id, open?.messages.length]);
+  }, [opened, open?.messages.length]);
 
   async function list() {
     try {
@@ -57,6 +60,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   async function show(id: string) {
     try {
       setOpen(await api.thread(id));
+      setOpened((n) => n + 1);
       setDraft("");
       await list();
     } catch (e) {
