@@ -8,8 +8,8 @@ export function Card({ title, hint, children, action }: { title?: string; hint?:
   return (
     <section className="card p-5">
       {(title || action) && (
-        <header className="mb-4 flex items-start gap-3">
-          <div className="min-w-0 flex-1">
+        <header className="mb-4 flex flex-wrap items-start gap-3">
+          <div className="min-w-40 flex-1 wrap-anywhere">
             {title && <h2 className="text-sm font-semibold">{title}</h2>}
             {hint && <p className="mt-0.5 text-sm text-muted">{hint}</p>}
           </div>
