@@ -39,7 +39,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [open?.messages.length]);
+  }, [open?.conversation.id, open?.messages.length]);
 
   async function list() {
     try {
