@@ -24,7 +24,7 @@ const LABEL: Record<Status, string> = {
   closed: "Closed",
 };
 
-export function Inbox({ mascotId, onError }: { mascotId: string; onError: (message: string) => void }) {
+export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onError: (message: string) => void; onChange: () => void }) {
   const [filter, setFilter] = useState<"all" | Status>("waiting_human");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Conversation[]>([]);
@@ -74,6 +74,7 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
         messages: [...open.messages, message],
       });
       setDraft("");
+      onChange();
       await list();
     } catch (e) {
       onError((e as Error).message);
@@ -86,6 +87,7 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
     if (!open) return;
     await api.setStatus(open.conversation.id, status);
     setOpen({ ...open, conversation: { ...open.conversation, status } });
+    onChange();
     await list();
   }
 
@@ -93,7 +95,7 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
   // tallest row, so opening a long thread inflates the filter buttons and the
   // search box on the left to match its height.
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       {/* flex-col, not grid: an implicit `auto` grid track sizes to the widest
           item's max-content, so a long conversation preview widened the track
           past the 22rem column and w-full children rendered under the thread
@@ -126,7 +128,9 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
           <Empty
             title="Nothing here"
             hint={
-              filter === "waiting_human"
+              search.trim()
+                ? "No conversation matches that search."
+                : filter === "waiting_human"
                 ? "Nobody is waiting on you. Conversations land here the moment the mascot cannot answer or somebody asks for a person."
                 : "No conversations yet. They will appear as soon as someone talks to the widget on your site."
             }
@@ -242,7 +246,7 @@ export function Inbox({ mascotId, onError }: { mascotId: string; onError: (messa
         </Card>
       ) : (
         <Card title="Pick a conversation" hint="The thread opens here, and you can answer in it as yourself.">
-          <Empty title="Nothing open" hint="Choose one on the left to read it." />
+          <Empty title="Nothing open" hint="Choose one from the list to read it." />
         </Card>
       )}
     </div>

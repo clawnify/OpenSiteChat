@@ -53,6 +53,11 @@ export function App() {
     })();
   }, []);
 
+  // The number beside Conversations moves when one is answered or closed.
+  function refreshCounts() {
+    void api.overview().then(setOverview, () => {});
+  }
+
   function go(next: View) {
     setView(next);
     reportLocation(PATHS[next]);
@@ -121,7 +126,7 @@ export function App() {
           ) : view === "overview" ? (
             <OverviewScreen mascot={mascot} counts={overview} origin={window.location.origin} onGo={go} />
           ) : view === "inbox" ? (
-            <Inbox mascotId={mascot.id} onError={setError} />
+            <Inbox mascotId={mascot.id} onError={setError} onChange={refreshCounts} />
           ) : view === "knowledge" ? (
             <Knowledge mascotId={mascot.id} onError={setError} />
           ) : (
@@ -172,8 +177,9 @@ function TryIt({ mascotKey }: { mascotKey: string }) {
     // changes a setting and comes back must not be shown the previous one.
     s.src = `/w/${mascotKey}.js?t=${Date.now()}`;
     s.async = true;
-    // "open": the owner came to this screen to try it.
-    s.setAttribute("data-preview", "open");
+    // "open": the owner came to this screen to try it. On a phone the open chat
+    // covers the whole screen, so there it waits behind its button.
+    s.setAttribute("data-preview", window.matchMedia("(max-width: 640px)").matches ? "" : "open");
     document.body.appendChild(s);
     return () => {
       s.remove();
@@ -264,7 +270,7 @@ function OverviewScreen({
 
       <Card
         title="Try it"
-        hint="It is open in the corner, answering exactly as it would on your site. Nothing you say here is kept."
+        hint="It is in the corner, set up as it is on your site. Nothing you say here is kept."
       >
         <ul className="grid gap-2 text-sm text-muted">
           <li>Ask it something a customer would ask, and something it should not know.</li>

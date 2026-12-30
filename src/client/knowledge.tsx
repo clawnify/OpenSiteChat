@@ -1,7 +1,7 @@
 // Everything the mascot is allowed to say. If an answer is wrong, it is wrong
 // here, which is why this screen shows the stored words rather than a file name.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Source } from "./api";
 import { Card, Empty, Field, inputClass, primaryClass, quietClass, Pill } from "./ui";
 
@@ -12,6 +12,12 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Source | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+
+  // The editor opens under the list, which can be below the window.
+  useEffect(() => {
+    if (editing) editor.current?.scrollIntoView({ block: "nearest" });
+  }, [editing?.id]);
 
   useEffect(() => {
     void load();
@@ -55,7 +61,7 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Card title="Read a page" hint="Fetched once and stored as words. Add the same address again to refresh it after the page changes.">
         <div className="flex flex-wrap gap-2">
           <input
@@ -104,7 +110,7 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
                       <Pill tone={s.kind === "url" ? "accent" : "muted"}>{s.kind === "url" ? "page" : "note"}</Pill>
                     </div>
                     {s.url && <p className="truncate text-xs text-faint">{s.url}</p>}
-                    <p className="mt-1 line-clamp-2 text-sm text-muted">{s.content.slice(0, 220)}</p>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted">{s.content.slice(0, 600)}</p>
                   </div>
                   <div className="flex flex-none gap-2">
                     <button type="button" className={quietClass} onClick={() => setEditing(s)}>
@@ -129,33 +135,35 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
       </Card>
 
       {editing && (
-        <Card title={`Editing ${editing.title}`} hint="Correct what it says by correcting what it read.">
-          <div className="grid gap-3">
-            <input className={inputClass} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
-            <textarea
-              className={inputClass}
-              rows={10}
-              value={editing.content}
-              onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className={primaryClass}
-                onClick={async () => {
-                  await api.editSource(editing.id, { title: editing.title, content: editing.content });
-                  setEditing(null);
-                  await load();
-                }}
-              >
-                Save
-              </button>
-              <button type="button" className={quietClass} onClick={() => setEditing(null)}>
-                Cancel
-              </button>
+        <div ref={editor}>
+          <Card title={`Editing ${editing.title}`} hint="Correct what it says by correcting what it read.">
+            <div className="grid gap-3">
+              <input className={inputClass} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+              <textarea
+                className={inputClass}
+                rows={10}
+                value={editing.content}
+                onChange={(e) => setEditing({ ...editing, content: e.target.value })}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className={primaryClass}
+                  onClick={async () => {
+                    await api.editSource(editing.id, { title: editing.title, content: editing.content });
+                    setEditing(null);
+                    await load();
+                  }}
+                >
+                  Save
+                </button>
+                <button type="button" className={quietClass} onClick={() => setEditing(null)}>
+                  Cancel
+                </button>
+              </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </div>
       )}
     </div>
   );

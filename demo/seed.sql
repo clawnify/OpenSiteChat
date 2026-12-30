@@ -7,7 +7,7 @@ INSERT INTO mascots (
 ) VALUES (
   'mascot-pip', 'demo', 'demo_northlight_pip', 'Pip', '#2f5d50', 'squircle',
   'Hi, I''m Pip. Ask me about sizing, shipping or a return.',
-  'Northlight Supply, usually answers right away', 'ai',
+  'Northlight Supply help', 'ai',
   '[{"text":"How long do I have to return something?","pages":[]},{"text":"Do you ship to the EU?","pages":[]},{"text":"How does the field jacket fit?","pages":["/products/field-jacket"]}]',
   'I will pass this to the team. Leave your email and someone will come back to you today.',
   '["https://northlight.example"]',
