@@ -1,6 +1,6 @@
 // Every conversation the mascot had, and the place a person steps in.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Conversation, type Message, type Status } from "./api";
 import { Card, Empty, inputClass, Pill, primaryClass, quietClass } from "./ui";
 
@@ -34,7 +34,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   const [opened, setOpened] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
   const reply = useRef<HTMLDivElement>(null);
-  const asked = useRef("");
+  const asked = useRef(0);
 
   useEffect(() => {
     void list();
@@ -48,7 +48,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   }, [opened, open?.messages.length]);
 
   // A reply being typed belongs to one conversation: kept while it stays open.
-  useEffect(() => setDraft(""), [open?.conversation.id]);
+  useLayoutEffect(() => setDraft(""), [open?.conversation.id]);
 
   async function list() {
     try {
@@ -64,15 +64,15 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   }
 
   async function show(id: string) {
-    asked.current = id;
+    const click = ++asked.current;
     try {
       const thread = await api.thread(id);
-      if (asked.current !== id) return; // another conversation was chosen meanwhile
+      if (asked.current !== click) return; // something was chosen since
       setOpen(thread);
       setOpened((n) => n + 1);
       await list();
     } catch (e) {
-      onError((e as Error).message);
+      if (asked.current === click) onError((e as Error).message);
     }
   }
 
