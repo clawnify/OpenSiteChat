@@ -95,6 +95,12 @@ export function registerPreview(app: App) {
     // on the real thing would be the handoff line, so that is what this says.
     if (m.mode !== "ai") return c.json({ reply: handoffLine(m), handoff: true } as never);
 
+    // Nothing to ask without a key. Said in the owner's words: the thrown error
+    // below names an environment variable, which nobody trying this out set.
+    if (!c.env.OPENROUTER_API_KEY) {
+      return c.json({ reply: "AI answers are not connected here. Once they are, I answer from “What it knows”.", handoff: false } as never);
+    }
+
     try {
       const result = await answer(
         c.env,
