@@ -47,6 +47,9 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
     reply.current?.scrollIntoView({ block: "nearest" });
   }, [opened, open?.messages.length]);
 
+  // Leaving the page or changing the mascot drops an answer still on its way.
+  useEffect(() => () => void asked.current++, [mascotId]);
+
   // A reply being typed belongs to one conversation: kept while it stays open.
   useLayoutEffect(() => setDraft(""), [open?.conversation.id]);
 
