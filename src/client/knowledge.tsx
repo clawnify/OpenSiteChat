@@ -16,7 +16,7 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
   const editor = useRef<HTMLDivElement>(null);
 
   // The editor opens under the list, which can be below the window. Counted per
-  // click, so Edit on the source already open shows it again.
+  // click, so Edit on the source already open shows it again, unsaved words kept.
   useEffect(() => {
     if (opened) editor.current?.scrollIntoView({ block: "nearest" });
   }, [opened]);
@@ -115,7 +115,7 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
                     <p className="mt-1 line-clamp-2 text-sm text-muted">{s.content.slice(0, 600)}</p>
                   </div>
                   <div className="flex flex-none gap-2">
-                    <button type="button" className={quietClass} onClick={() => { setEditing(s); setOpened((n) => n + 1); }}>
+                    <button type="button" className={quietClass} onClick={() => { setEditing((open) => (open?.id === s.id ? open : s)); setOpened((n) => n + 1); }}>
                       Edit
                     </button>
                     <button
