@@ -61,7 +61,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
     try {
       setOpen(await api.thread(id));
       setOpened((n) => n + 1);
-      setDraft("");
+      if (id !== open?.conversation.id) setDraft("");
       await list();
     } catch (e) {
       onError((e as Error).message);
