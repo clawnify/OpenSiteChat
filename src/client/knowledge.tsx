@@ -12,12 +12,14 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Source | null>(null);
+  const [opened, setOpened] = useState(0);
   const editor = useRef<HTMLDivElement>(null);
 
-  // The editor opens under the list, which can be below the window.
+  // The editor opens under the list, which can be below the window. Counted per
+  // click, so Edit on the source already open shows it again.
   useEffect(() => {
-    if (editing) editor.current?.scrollIntoView({ block: "nearest" });
-  }, [editing?.id]);
+    if (opened) editor.current?.scrollIntoView({ block: "nearest" });
+  }, [opened]);
 
   useEffect(() => {
     void load();
@@ -113,7 +115,7 @@ export function Knowledge({ mascotId, onError }: { mascotId: string; onError: (m
                     <p className="mt-1 line-clamp-2 text-sm text-muted">{s.content.slice(0, 600)}</p>
                   </div>
                   <div className="flex flex-none gap-2">
-                    <button type="button" className={quietClass} onClick={() => setEditing(s)}>
+                    <button type="button" className={quietClass} onClick={() => { setEditing(s); setOpened((n) => n + 1); }}>
                       Edit
                     </button>
                     <button
