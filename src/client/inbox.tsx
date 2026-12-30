@@ -240,7 +240,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
             <p className="mt-3 text-sm text-muted">This conversation is closed. Reply to reopen it.</p>
           ) : null}
 
-          <div ref={reply} className="mt-3 flex gap-2">
+          <div ref={reply} className="mt-3 flex scroll-mb-20 gap-2">
             <textarea
               className={inputClass}
               rows={2}
