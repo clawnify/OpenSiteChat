@@ -33,6 +33,8 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   const [sending, setSending] = useState(false);
   const [opened, setOpened] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
+  const reply = useRef<HTMLDivElement>(null);
+  const asked = useRef("");
 
   useEffect(() => {
     void list();
@@ -42,7 +44,11 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   // choosing the conversation already open shows it again.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
+    reply.current?.scrollIntoView({ block: "nearest" });
   }, [opened, open?.messages.length]);
+
+  // A reply being typed belongs to one conversation: kept while it stays open.
+  useEffect(() => setDraft(""), [open?.conversation.id]);
 
   async function list() {
     try {
@@ -58,10 +64,12 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
   }
 
   async function show(id: string) {
+    asked.current = id;
     try {
-      setOpen(await api.thread(id));
+      const thread = await api.thread(id);
+      if (asked.current !== id) return; // another conversation was chosen meanwhile
+      setOpen(thread);
       setOpened((n) => n + 1);
-      if (id !== open?.conversation.id) setDraft("");
       await list();
     } catch (e) {
       onError((e as Error).message);
@@ -229,7 +237,7 @@ export function Inbox({ mascotId, onError, onChange }: { mascotId: string; onErr
             <p className="mt-3 text-sm text-muted">This conversation is closed. Reply to reopen it.</p>
           ) : null}
 
-          <div className="mt-3 flex gap-2">
+          <div ref={reply} className="mt-3 flex gap-2">
             <textarea
               className={inputClass}
               rows={2}
